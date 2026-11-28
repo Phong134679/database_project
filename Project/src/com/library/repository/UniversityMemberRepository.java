@@ -55,6 +55,23 @@ public class UniversityMemberRepository {
         return null;
     }
 
+    public UniversityMember findByPersonId(Connection conn, int personId) throws SQLException {
+        String sql = "SELECT p.person_id, p.name, p.email, p.phone, " +
+                     "       m.member_id, m.member_type, m.major, m.academic_rank " +
+                     "FROM UNIVERSITY_MEMBER m " +
+                     "JOIN PERSON p ON m.person_id = p.person_id " +
+                     "WHERE m.person_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, personId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRowToMember(rs);
+                }
+            }
+        }
+        return null;
+    }
+
     public UniversityMember findByMemberId(String memberId) {
         String sql = "SELECT p.person_id, p.name, p.email, p.phone, " +
                      "       m.member_id, m.member_type, m.major, m.academic_rank " +

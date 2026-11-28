@@ -19,6 +19,41 @@ import java.util.Map;
  */
 public class AuthorRepository {
 
+    public Author findByIdForUpdate(Connection conn, int authorId) throws SQLException {
+        String sql = "SELECT author_id, author_name, person_id FROM AUTHOR WHERE author_id = ? FOR UPDATE";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, authorId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRowToAuthor(rs);
+                }
+            }
+        }
+        return null;
+    }
+
+    public Author findByPersonId(Connection conn, int personId) throws SQLException {
+        String sql = "SELECT author_id, author_name, person_id FROM AUTHOR WHERE person_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, personId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapRowToAuthor(rs);
+                }
+            }
+        }
+        return null;
+    }
+
+    public void updatePersonLink(Connection conn, int authorId, int personId) throws SQLException {
+        String sql = "UPDATE AUTHOR SET person_id = ? WHERE author_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, personId);
+            ps.setInt(2, authorId);
+            ps.executeUpdate();
+        }
+    }
+
     public Author findById(int authorId) {
         String sql = "SELECT author_id, author_name, person_id FROM AUTHOR WHERE author_id = ?";
         try (Connection conn = DatabaseConnection.getConnection();

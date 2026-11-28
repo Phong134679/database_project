@@ -195,16 +195,16 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- TAB 4: TÀI LIỆU SỐ & NHẬT KÝ (DIGITAL JOURNALS & ACCESS LOGS) -->
+    <!-- TAB 4: THẨM ĐỊNH QUYỀN, TÀI LIỆU SỐ & NHẬT KÝ -->
     <!-- ==================================================================== -->
     <section id="tab-digital" class="tab-content">
-      <!-- Thử nghiệm truy cập bản quyền -->
+      <!-- Thẩm định quyền chỉ đọc trên RESOURCE -->
       <div class="card">
         <div class="card-title">
-          <span>Kiểm tra Quyền truy cập & Đọc Tạp chí số (BR04, BR12, FR08)</span>
+          <span>Thẩm định Quyền trên Tài nguyên (RESOURCE - Bản in &amp; Bản số)</span>
         </div>
         <p class="hint" style="margin-bottom: 16px;">
-          Theo quy chế <strong>BR04 & BR12</strong>: Có ID thì kiểm tra tác giả (<code>AUTHOR_OF</code> bỏ qua License) hoặc phải sở hữu đủ toàn bộ License yêu cầu; không chọn ID (<code>NULL</code>) là <strong>Guest</strong> chỉ đọc được journal công khai (<code>is_public = TRUE</code>). Hệ thống tự sinh <strong>IP giả lập ngẫu nhiên</strong> trong Stored Procedure cho mỗi lượt truy cập hợp lệ.
+          Thao tác <strong>Thẩm định quyền</strong> chỉ đọc (<code>GET /api/resources/{id}/eligibility</code>): kiểm tra độc lập khả năng <strong>mượn bản in</strong> và <strong>đọc bản số</strong> theo quy chế <strong>BR01, BR04, BR05, BR10, BR12</strong> mà <strong>không</strong> ghi <code>ACCESS_LOG</code> hay thay đổi License. Chỉ khi bấm <strong>Đọc trực tuyến</strong> (<code>POST /api/digital-resources/{id}/read</code>) hệ thống mới kiểm tra lại quyền và ghi nhật ký truy cập.
         </p>
 
         <form id="accessJournalForm" onsubmit="handleJournalAccessSubmit(event)">
@@ -217,15 +217,15 @@
             </div>
 
             <div class="form-group">
-              <label for="accessJournalSelect">Tài liệu / Tạp chí số (*):</label>
+              <label for="accessJournalSelect">Tài nguyên (RESOURCE) (*):</label>
               <select id="accessJournalSelect" required>
-                <option value="">-- Chọn bài báo / tạp chí số --</option>
+                <option value="">-- Chọn tài nguyên cần thẩm định --</option>
               </select>
             </div>
           </div>
 
           <button type="submit" class="btn btn-primary" id="btnSubmitAccess">
-            📖 Thẩm định quyền & Đọc trực tuyến
+            🔍 Thẩm định quyền
           </button>
         </form>
 
@@ -326,6 +326,41 @@
         <div id="authorLookupResult" style="margin-top: 20px; display: none;"></div>
       </div>
 
+      <!-- Xác nhận liên kết PERSON với RESOURCE -->
+      <div class="card">
+        <div class="card-title">
+          <span>Xác nhận Liên kết <code>PERSON</code> với <code>RESOURCE</code></span>
+        </div>
+        <p class="hint" style="margin-bottom: 16px;">
+          Chọn tài nguyên (<code>RESOURCE</code>) và người dùng (<code>PERSON</code>) để xem trước thông tin hai hồ sơ trước khi xác nhận liên kết. Nếu tài nguyên đã liên kết với một <code>PERSON</code> trước đó, hệ thống sẽ hiển thị pop-up xác nhận ghi đè.
+        </p>
+
+        <form id="authorPersonLinkForm" onsubmit="handleAuthorPersonLink(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="linkAuthorSelect">Tài nguyên (<code>RESOURCE</code>) (*):</label>
+              <select id="linkAuthorSelect" onchange="updateLinkPreview()" required>
+                <option value="">-- Chọn tài nguyên --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="linkPersonSelect">Người dùng (<code>PERSON</code>) (*):</label>
+              <select id="linkPersonSelect" onchange="updateLinkPreview()" required>
+                <option value="">-- Chọn người dùng --</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="linkPreviewBox" style="margin-bottom: 16px; display: none;"></div>
+
+          <button type="submit" class="btn btn-success" id="btnConfirmAuthorLink">
+            🔗 Xác nhận liên kết PERSON – RESOURCE
+          </button>
+        </form>
+
+        <div id="linkResultBox" style="margin-top: 16px; display: none;"></div>
+      </div>
+
       <!-- Danh sách tác giả và các resource -->
       <div class="card">
         <div class="card-title">
@@ -339,14 +374,13 @@
               <tr>
                 <th>Author ID</th>
                 <th>Tên tác giả</th>
-                <th>Liên kết PERSON</th>
+                <th>USER</th>
                 <th>Số tác phẩm</th>
                 <th>Các Resource tương ứng</th>
-                <th>Tra cứu</th>
               </tr>
             </thead>
             <tbody id="authorsBody">
-              <tr><td colspan="6" class="empty-state">Đang tải danh sách tác giả...</td></tr>
+              <tr><td colspan="5" class="empty-state">Đang tải danh sách tác giả...</td></tr>
             </tbody>
           </table>
         </div>
@@ -375,6 +409,26 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" onclick="closeReturnModal()">Hủy bỏ</button>
         <button class="btn btn-success" id="btnConfirmReturn" onclick="confirmReturn()">Xác nhận trả sách</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 2: XÁC NHẬN GHI ĐÈ LIÊN KẾT PERSON - RESOURCE                  -->
+  <!-- ==================================================================== -->
+  <div class="modal-backdrop" id="overwriteLinkModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Xác nhận ghi đè PERSON cho RESOURCE</h3>
+        <button class="alert-close" onclick="closeOverwriteLinkModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="overwriteLinkMessage" style="margin-bottom: 12px;"></p>
+        <p class="hint">Nếu xác nhận, hệ thống sẽ ghi đè liên kết <code>PERSON</code> mới cho tài nguyên này.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeOverwriteLinkModal()">Hủy bỏ</button>
+        <button class="btn btn-danger" id="btnConfirmOverwriteLink" onclick="confirmOverwriteLink()">Xác nhận ghi đè</button>
       </div>
     </div>
   </div>

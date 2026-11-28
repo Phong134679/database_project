@@ -99,6 +99,9 @@ SELECT
         ELSE 'UNKNOWN'
     END AS resource_type,
     r.is_public,
+    ao.author_id,
+    a.author_name,
+    a.person_id AS author_person_id,
     COALESCE(rl_agg.required_license_count, 0) AS required_license_count,
     pb.shelf_location,
     COALESCE(bc_agg.total_copies, 0) AS total_copies,
@@ -107,6 +110,10 @@ SELECT
     dj.file_size,
     dj.format AS journal_format
 FROM RESOURCE r
+LEFT JOIN AUTHOR_OF ao
+    ON ao.resource_id = r.resource_id
+LEFT JOIN AUTHOR a
+    ON a.author_id = ao.author_id
 LEFT JOIN PHYSICAL_BOOK pb
     ON pb.resource_id = r.resource_id
 LEFT JOIN DIGITAL_JOURNAL dj
@@ -320,3 +327,37 @@ INNER JOIN LICENSE_PACKAGE lp
     ON lp.license_id = gl.license_id
 LEFT JOIN UNIVERSITY_MEMBER um
     ON um.person_id = gl.person_id;
+
+-- =============================================================================
+-- 9. VIEW_AUTHORS_DETAILED
+-- Java Source: AuthorRepository.findAllWithResources() / findDetailedById()
+-- One row per AUTHOR with optional linked PERSON, UNIVERSITY_MEMBER status, and resource count.
+-- =============================================================================
+CREATE OR REPLACE VIEW VIEW_AUTHORS_DETAILED AS
+SELECT
+    a.author_id,
+    a.author_name,
+    a.person_id,
+    (a.person_id IS NOT NULL) AS is_linked_to_person,
+    p.name AS person_name,
+    p.email AS person_email,
+    p.phone AS person_phone,
+    um.member_id,
+    um.member_type,
+    COUNT(ao.resource_id) AS resource_count
+FROM AUTHOR a
+LEFT JOIN PERSON p
+    ON p.person_id = a.person_id
+LEFT JOIN UNIVERSITY_MEMBER um
+    ON um.person_id = p.person_id
+LEFT JOIN AUTHOR_OF ao
+    ON ao.author_id = a.author_id
+GROUP BY
+    a.author_id,
+    a.author_name,
+    a.person_id,
+    p.name,
+    p.email,
+    p.phone,
+    um.member_id,
+    um.member_type;

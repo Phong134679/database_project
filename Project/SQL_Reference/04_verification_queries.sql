@@ -35,7 +35,11 @@ FROM VIEW_ACCESS_LOGS_DETAILED
 UNION ALL
 SELECT 'VIEW_GRANTED_LICENSES_DETAILED', COUNT(*),
        (SELECT COUNT(*) FROM GRANTED_LICENSE)
-FROM VIEW_GRANTED_LICENSES_DETAILED;
+FROM VIEW_GRANTED_LICENSES_DETAILED
+UNION ALL
+SELECT 'VIEW_AUTHORS_DETAILED', COUNT(*),
+       (SELECT COUNT(*) FROM AUTHOR)
+FROM VIEW_AUTHORS_DETAILED;
 
 -- 2. Verify RESOURCE subtypes (PHYSICAL_BOOK only, DIGITAL_JOURNAL only, BOTH, UNKNOWN)
 -- Must have zero duplicate resource_id rows.
@@ -100,3 +104,9 @@ SELECT fn_get_borrow_quota('FACULTY') AS faculty_quota,
        fn_has_all_required_licenses(1, 4) AS public_no_req_license_check,
        fn_has_all_required_licenses(6, 5) AS person6_journal5_all_licenses,
        fn_has_all_required_licenses(1, 5) AS person1_journal5_missing_license;
+
+-- 10. Verify VIEW_AUTHORS_DETAILED (independent AUTHOR, optional PERSON, MEMBER status)
+SELECT author_id, author_name, person_id, is_linked_to_person,
+       person_name, member_id, member_type, resource_count
+FROM VIEW_AUTHORS_DETAILED
+ORDER BY author_id ASC;

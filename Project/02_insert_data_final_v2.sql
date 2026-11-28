@@ -112,13 +112,16 @@ INSERT INTO LICENSE_PACKAGE (license_id, license_name, description) VALUES
     (2, 'ACM Digital Library University Bundle',
         'Gói truy cập các bài báo nghiên cứu khoa học máy tính ACM.'),
     (3, 'Springer Nature eBook Collection',
-        'Gói truy cập sách điện tử và tài liệu học thuật Springer Nature.');
+        'Gói truy cập sách điện tử và tài liệu học thuật Springer Nature.'),
+    (4, 'ScienceDirect Cloud & Systems Bundle',
+        'Gói truy cập tạp chí chuyên sâu về Điện toán đám mây và Hệ cơ sở dữ liệu phân tán.');
 
 INSERT INTO RESOURCE_LICENSE (resource_id, license_id) VALUES
     (2, 2),
     (3, 1),
     (5, 1),
     (5, 2),
+    (6, 4),
     (8, 3),
     (9, 1),
     (9, 3),

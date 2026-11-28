@@ -87,6 +87,7 @@ public class ApiServer {
         server.createContext("/api/borrows", new BorrowHandler());
         server.createContext("/api/fines", new FineHandler());
         server.createContext("/api/digital-journals", new DigitalJournalHandler());
+        server.createContext("/api/digital-resources", new DigitalResourceHandler());
         server.createContext("/api/access-logs", new AccessLogHandler());
         server.createContext("/api/licenses", new LicensePackageHandler());
         server.createContext("/api/granted-licenses", new GrantedLicenseHandler());
@@ -138,9 +139,13 @@ public class ApiServer {
     }
 
     // =========================================================================
-    // 2. Resources Handler: GET /api/resources
+    // 2. Resources Handler:
+    //    GET /api/resources
+    //    GET /api/resources/{resourceId}/eligibility?personId=...
     // =========================================================================
     private class ResourceHandler implements HttpHandler {
+        private final Pattern eligibilityPattern = Pattern.compile("^/api/resources/(\\d+)/eligibility/?$");
+
         @Override
         public void handle(HttpExchange exchange) throws IOException {
             if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
@@ -154,12 +159,54 @@ public class ApiServer {
                 return;
             }
 
-            try {
-                List<Map<String, Object>> resources = resourceService.getAllResourcesDetailed();
-                HttpUtils.sendJson(exchange, 200, resources);
-            } catch (Exception e) {
-                HttpUtils.handleException(exchange, e);
+            String path = exchange.getRequestURI().getPath();
+            Matcher eligibilityMatcher = eligibilityPattern.matcher(path);
+            if (eligibilityMatcher.matches()) {
+                int resourceId = Integer.parseInt(eligibilityMatcher.group(1));
+                try {
+                    Integer personId = parseQueryPersonId(exchange.getRequestURI().getRawQuery());
+                    Map<String, Object> eligibility = resourceService.evaluateEligibility(personId, resourceId);
+                    HttpUtils.sendJson(exchange, 200, eligibility);
+                } catch (IllegalArgumentException e) {
+                    HttpUtils.sendError(exchange, 400, "INVALID_INPUT", e.getMessage());
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
+                return;
             }
+
+            if ("/api/resources".equals(path) || "/api/resources/".equals(path)) {
+                try {
+                    List<Map<String, Object>> resources = resourceService.getAllResourcesDetailed();
+                    HttpUtils.sendJson(exchange, 200, resources);
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
+                return;
+            }
+
+            HttpUtils.sendError(exchange, 404, "NOT_FOUND", "Endpoint not found: " + path);
+        }
+
+        private Integer parseQueryPersonId(String rawQuery) {
+            if (rawQuery == null || rawQuery.trim().isEmpty()) {
+                return null;
+            }
+            for (String pair : rawQuery.split("&")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) continue;
+                String key = pair.substring(0, eq);
+                String val = pair.substring(eq + 1).trim();
+                if ("personId".equals(key)) {
+                    if (val.isEmpty()) return null;
+                    try {
+                        return Integer.parseInt(val);
+                    } catch (NumberFormatException e) {
+                        throw new IllegalArgumentException("personId phải là số nguyên.");
+                    }
+                }
+            }
+            return null;
         }
     }
 
@@ -525,6 +572,94 @@ public class ApiServer {
     }
 
     // =========================================================================
+    // 7b. Digital Resources Read Handler: POST /api/digital-resources/{id}/read
+    //     Re-validates digital read permission, logs ACCESS_LOG only on success,
+    //     and returns reading URL. Never grants or revokes licenses.
+    // =========================================================================
+    private class DigitalResourceHandler implements HttpHandler {
+        private final Pattern readPattern = Pattern.compile("^/api/digital-resources/(\\d+)/read/?$");
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                HttpUtils.enableCors(exchange);
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+
+            String path = exchange.getRequestURI().getPath();
+            String method = exchange.getRequestMethod();
+            Matcher readMatcher = readPattern.matcher(path);
+            if (readMatcher.matches()) {
+                if (!"POST".equalsIgnoreCase(method)) {
+                    HttpUtils.sendError(exchange, 405, "METHOD_NOT_ALLOWED", "Read endpoint requires POST.");
+                    return;
+                }
+                int resourceId = Integer.parseInt(readMatcher.group(1));
+                digitalJournalHandlerHandleAccess(exchange, resourceId);
+                return;
+            }
+
+            HttpUtils.sendError(exchange, 404, "NOT_FOUND", "Endpoint not found: " + path);
+        }
+    }
+
+    private void digitalJournalHandlerHandleAccess(HttpExchange exchange, int journalId) throws IOException {
+        try {
+            JsonObject json = HttpUtils.readJsonBody(exchange);
+            Integer personId = null;
+            if (json != null && json.has("personId") && !json.get("personId").isJsonNull()) {
+                String raw = json.get("personId").getAsString().trim();
+                if (!raw.isEmpty()) {
+                    try {
+                        personId = Integer.parseInt(raw);
+                    } catch (NumberFormatException e) {
+                        HttpUtils.sendError(exchange, 400, "INVALID_INPUT", "personId phải là số nguyên.");
+                        return;
+                    }
+                }
+            }
+
+            DigitalJournal journal = journalService.getJournalDetails(journalId);
+            Map<String, Object> accessResult = journalService.accessDigitalJournalWithResult(personId, journalId);
+            boolean allowed = Boolean.TRUE.equals(accessResult.get("allowed"));
+            String reason = (String) accessResult.get("reason");
+            long logId = ((Number) accessResult.get("logId")).longValue();
+
+            if (allowed) {
+                boolean isAuthor = personId != null && personId > 0 && journalService.isAuthorOfResource(personId, journalId);
+                Map<String, Object> res = new LinkedHashMap<>();
+                res.put("allowed", true);
+                res.put("accessGranted", true);
+                res.put("logId", logId);
+                res.put("isPublic", journal.isPublic());
+                res.put("isAuthor", isAuthor);
+                res.put("message", reason);
+                res.put("journalId", journalId);
+                res.put("resourceId", journalId);
+                res.put("title", journal.getTitle());
+                res.put("url", journal.getUrl());
+                res.put("format", journal.getFormat());
+                res.put("fileSize", journal.getFileSize());
+                HttpUtils.sendJson(exchange, 200, res);
+            } else {
+                Map<String, Object> res = new LinkedHashMap<>();
+                res.put("allowed", false);
+                res.put("accessGranted", false);
+                res.put("logId", 0);
+                res.put("errorCode", "ACCESS_DENIED");
+                res.put("message", reason);
+                res.put("journalId", journalId);
+                res.put("resourceId", journalId);
+                res.put("title", journal.getTitle());
+                HttpUtils.sendJson(exchange, 403, res);
+            }
+        } catch (Exception e) {
+            HttpUtils.handleException(exchange, e);
+        }
+    }
+
+    // =========================================================================
     // 8. Access Logs Handler: GET /api/access-logs
     // =========================================================================
     private class AccessLogHandler implements HttpHandler {
@@ -653,9 +788,11 @@ public class ApiServer {
     // 8d. Authors Handler:
     //     GET /api/authors
     //     GET /api/authors/{authorId}/resources
+    //     PUT /api/authors/{authorId}/person-link
     // =========================================================================
     private class AuthorHandler implements HttpHandler {
         private final Pattern resourcesPattern = Pattern.compile("^/api/authors/(\\d+)/resources/?$");
+        private final Pattern personLinkPattern = Pattern.compile("^/api/authors/(\\d+)/person-link/?$");
         private final Pattern detailPattern = Pattern.compile("^/api/authors/(\\d+)/?$");
 
         @Override
@@ -666,12 +803,42 @@ public class ApiServer {
                 return;
             }
 
-            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
-                HttpUtils.sendError(exchange, 405, "METHOD_NOT_ALLOWED", "Method not allowed.");
+            String path = exchange.getRequestURI().getPath();
+            String method = exchange.getRequestMethod();
+
+            Matcher linkMatcher = personLinkPattern.matcher(path);
+            if (linkMatcher.matches()) {
+                if (!"PUT".equalsIgnoreCase(method)) {
+                    HttpUtils.sendError(exchange, 405, "METHOD_NOT_ALLOWED", "Person-link endpoint requires PUT.");
+                    return;
+                }
+                int authorId = Integer.parseInt(linkMatcher.group(1));
+                try {
+                    JsonObject json = HttpUtils.readJsonBody(exchange);
+                    if (json == null || !json.has("personId") || json.get("personId").isJsonNull()) {
+                        HttpUtils.sendError(exchange, 400, "INVALID_INPUT", "Yêu cầu 'personId' để xác nhận liên kết.");
+                        return;
+                    }
+                    int personId;
+                    try {
+                        personId = json.get("personId").getAsInt();
+                    } catch (Exception ex) {
+                        HttpUtils.sendError(exchange, 400, "INVALID_INPUT", "personId phải là số nguyên dương.");
+                        return;
+                    }
+                    boolean overwrite = json.has("overwrite") && !json.get("overwrite").isJsonNull()
+                            && json.get("overwrite").getAsBoolean();
+                    HttpUtils.sendJson(exchange, 200, authorService.linkAuthorToPerson(authorId, personId, overwrite));
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
                 return;
             }
 
-            String path = exchange.getRequestURI().getPath();
+            if (!"GET".equalsIgnoreCase(method)) {
+                HttpUtils.sendError(exchange, 405, "METHOD_NOT_ALLOWED", "Method not allowed.");
+                return;
+            }
 
             Matcher resourcesMatcher = resourcesPattern.matcher(path);
             if (resourcesMatcher.matches()) {

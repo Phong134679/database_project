@@ -44,6 +44,54 @@ public class ResourceRepository {
         }
     }
 
+    public Map<String, Object> findDetailedById(Connection conn, int resourceId) throws SQLException {
+        String sql = "SELECT r.resource_id, r.title, r.topic, r.is_public, " +
+                     "       (pb.resource_id IS NOT NULL) AS is_physical_book, " +
+                     "       (dj.resource_id IS NOT NULL) AS is_digital_journal, " +
+                     "       pb.shelf_location, dj.url AS journal_url, dj.file_size, dj.format AS journal_format, " +
+                     "       COALESCE(bc_agg.total_copies, 0) AS total_copies, " +
+                     "       COALESCE(bc_agg.available_copies, 0) AS available_copies " +
+                     "FROM RESOURCE r " +
+                     "LEFT JOIN PHYSICAL_BOOK pb ON pb.resource_id = r.resource_id " +
+                     "LEFT JOIN DIGITAL_JOURNAL dj ON dj.resource_id = r.resource_id " +
+                     "LEFT JOIN ( " +
+                     "    SELECT bc.resource_id, COUNT(*) AS total_copies, " +
+                     "           SUM(CASE WHEN bc.availability_status = 'Available' " +
+                     "                     AND NOT EXISTS (SELECT 1 FROM BORROW b WHERE b.copy_id = bc.copy_id AND b.return_date IS NULL) " +
+                     "                    THEN 1 ELSE 0 END) AS available_copies " +
+                     "    FROM BOOK_COPY bc " +
+                     "    GROUP BY bc.resource_id " +
+                     ") bc_agg ON bc_agg.resource_id = r.resource_id " +
+                     "WHERE r.resource_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, resourceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    boolean isPhysical = rs.getBoolean("is_physical_book");
+                    boolean isDigital = rs.getBoolean("is_digital_journal");
+                    String type = (isPhysical && isDigital) ? "BOTH"
+                            : (isPhysical ? "PHYSICAL_BOOK" : (isDigital ? "DIGITAL_JOURNAL" : "UNKNOWN"));
+                    map.put("resourceId", rs.getInt("resource_id"));
+                    map.put("title", rs.getString("title"));
+                    map.put("topic", rs.getString("topic"));
+                    map.put("isPublic", rs.getBoolean("is_public"));
+                    map.put("isPhysicalBook", isPhysical);
+                    map.put("isDigitalJournal", isDigital);
+                    map.put("resourceType", type);
+                    map.put("shelfLocation", rs.getString("shelf_location"));
+                    map.put("totalCopies", rs.getInt("total_copies"));
+                    map.put("availableCopies", rs.getInt("available_copies"));
+                    map.put("url", rs.getString("journal_url"));
+                    map.put("fileSize", rs.getObject("file_size"));
+                    map.put("format", rs.getString("journal_format"));
+                    return map;
+                }
+            }
+        }
+        return null;
+    }
+
     public Resource findById(int resourceId) {
         String sql = "SELECT resource_id, title, topic, is_public FROM RESOURCE WHERE resource_id = ?";
         try (Connection conn = DatabaseConnection.getConnection();

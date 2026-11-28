@@ -479,19 +479,19 @@ async function confirmFinePayment(fineId) {
 }
 
 // =============================================================================
-// TAB 4: DIGITAL JOURNALS & ACCESS LOGS
+// TAB 4: RESOURCE ELIGIBILITY (READ-ONLY) & DIGITAL READ (LOGGED)
 // =============================================================================
 function populateJournalDropdown() {
   const select = document.getElementById('accessJournalSelect');
   if (!select) return;
-  select.innerHTML = '<option value="">-- Chọn bài báo / tạp chí số --</option>';
+  select.innerHTML = '<option value="">-- Chọn tài nguyên cần thẩm định --</option>';
 
-  const journals = state.resources.filter(r => r.isDigitalJournal === true);
-  journals.forEach(j => {
+  state.resources.forEach(r => {
     const opt = document.createElement('option');
-    opt.value = j.resourceId;
-    const accessTag = j.isPublic ? " [🔓 Open Access / Công khai]" : " [🔒 Cần License]";
-    opt.textContent = `[ID: ${j.resourceId}] ${j.title}${accessTag}`;
+    opt.value = r.resourceId;
+    const typeLabel = r.resourceType || 'RESOURCE';
+    const accessTag = r.isPublic ? "Công khai" : "Private";
+    opt.textContent = `[ID: ${r.resourceId}] ${r.title} (${typeLabel} · ${accessTag})`;
     select.appendChild(opt);
   });
 }
@@ -499,64 +499,141 @@ function populateJournalDropdown() {
 async function handleJournalAccessSubmit(e) {
   e.preventDefault();
   const personSelect = document.getElementById('accessPersonSelect');
-  const personId = personSelect && personSelect.value ? parseInt(personSelect.value) : null;
-  const journalId = parseInt(document.getElementById('accessJournalSelect').value);
+  const personId = personSelect && personSelect.value ? parseInt(personSelect.value, 10) : null;
+  const resourceId = parseInt(document.getElementById('accessJournalSelect').value, 10);
 
-  if (!journalId) {
-    alert("Vui lòng chọn tài liệu số.");
+  if (!resourceId) {
+    alert("Vui lòng chọn tài nguyên.");
     return;
   }
 
   const resultBox = document.getElementById('accessResultBox');
   const btn = document.getElementById('btnSubmitAccess');
   btn.disabled = true;
-  btn.innerText = "Đang thẩm định quyền...";
+  btn.innerText = "Đang thẩm định...";
 
   try {
-    const res = await fetch(`${API_BASE}/api/digital-journals/${journalId}/access`, {
+    const query = personId != null ? `?personId=${personId}` : '';
+    const res = await fetch(`${API_BASE}/api/resources/${resourceId}/eligibility${query}`);
+    const data = await res.json();
+
+    resultBox.style.display = 'block';
+    if (!res.ok) {
+      resultBox.innerHTML = `
+        <div class="alert alert-danger">
+          <div>
+            <h4 style="font-weight: 700; margin-bottom: 4px;">⛔ Lỗi thẩm định [${data.errorCode || res.status}]</h4>
+            <p>${data.message || 'Không thể thẩm định tài nguyên.'}</p>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const alertClass = (data.canBorrow || data.canReadDigital)
+      ? (data.canBorrow && data.canReadDigital ? 'alert-success' : 'alert-info')
+      : 'alert-danger';
+    const actorText = data.isGuest
+      ? 'Guest (Không định danh)'
+      : `Person #${data.personId} — ${data.personName || ''}${data.isAuthor ? ' (Tác giả)' : ''}`;
+
+    const borrowBadge = data.canBorrow
+      ? '<span class="badge badge-success">Đủ điều kiện mượn</span>'
+      : '<span class="badge badge-danger">Không đủ điều kiện</span>';
+    const digitalBadge = data.canReadDigital
+      ? '<span class="badge badge-success">Đủ điều kiện đọc số</span>'
+      : '<span class="badge badge-danger">Không đủ điều kiện</span>';
+
+    const readBtnHtml = (data.isDigitalJournal === true && data.canReadDigital === true)
+      ? `<div style="margin-top: 12px;">
+           <button type="button" class="btn btn-success btn-sm" id="btnReadDigitalResource"
+                   onclick="readDigitalResource(${data.resourceId}, ${personId != null ? personId : 'null'})">
+             📖 Đọc trực tuyến
+           </button>
+         </div>
+         <div id="digitalReadResult" style="margin-top: 12px; display: none;"></div>`
+      : '';
+
+    resultBox.innerHTML = `
+      <div class="alert ${alertClass}">
+        <div style="width: 100%;">
+          <h4 style="font-weight: 700; margin-bottom: 6px;">📋 KẾT QUẢ THẨM ĐỊNH: ${data.statusLabel}</h4>
+          <p style="margin-bottom: 8px;">
+            Tài nguyên: <strong>#${data.resourceId} — ${data.title}</strong>
+            (<span class="badge badge-info">${data.resourceType}</span>, ${data.isPublic ? 'Công khai' : 'Private'})<br>
+            Đối tượng: <strong>${actorText}</strong>
+          </p>
+          <ul style="margin: 6px 0 0 18px;">
+            <li><strong>Bản in (PHYSICAL_BOOK):</strong> ${borrowBadge} — ${data.borrowReason}</li>
+            <li><strong>Bản số (DIGITAL_JOURNAL):</strong> ${digitalBadge} — ${data.digitalReason}</li>
+          </ul>
+          <p style="margin-top: 8px; font-size: 0.85rem; color: var(--text-muted);">
+            Lưu ý: Thao tác thẩm định chỉ đọc, không ghi <code>ACCESS_LOG</code> và không thay đổi License.
+          </p>
+          ${readBtnHtml}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    resultBox.style.display = 'block';
+    resultBox.innerHTML = `<div class="alert alert-danger">Lỗi kết nối thẩm định quyền: ${err.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerText = "🔍 Thẩm định quyền";
+  }
+}
+
+async function readDigitalResource(resourceId, personId) {
+  const btn = document.getElementById('btnReadDigitalResource');
+  const readBox = document.getElementById('digitalReadResult');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = "Đang xác thực & mở tài liệu...";
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/digital-resources/${resourceId}/read`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ personId })
     });
     const data = await res.json();
 
-    resultBox.style.display = 'block';
-
-    if (data.accessGranted) {
-      resultBox.innerHTML = `
-        <div class="alert alert-success">
-          <div>
-            <h4 style="font-weight: 700; margin-bottom: 4px;">✅ CẤP QUYỀN TRUY CẬP THÀNH CÔNG (Log #${data.logId || '-'})</h4>
-            <p>${data.message}</p>
-            <p style="margin-top: 8px;">
-              Tài liệu: <strong>${data.title}</strong><br>
-              Định dạng: <strong>${data.format}</strong> (${data.fileSize} KB)
-            </p>
-            <p style="margin-top: 10px;">
-              <a href="${data.url}" target="_blank" class="btn btn-success btn-sm" style="text-decoration: none;">📖 Đọc trực tuyến (Online Reader)</a>
-            </p>
+    if (readBox) {
+      readBox.style.display = 'block';
+      if (res.ok && data.allowed) {
+        readBox.innerHTML = `
+          <div class="alert alert-success">
+            <div>
+              <strong>📖 Đã ghi nhận lượt đọc trực tuyến (ACCESS_LOG #${data.logId})</strong><br>
+              <span>${data.message}</span><br>
+              <span>Định dạng: <strong>${data.format}</strong> (${data.fileSize} KB)</span><br>
+              <a href="${data.url}" target="_blank" class="btn btn-primary btn-sm" style="margin-top: 8px; text-decoration: none;">
+                🔗 Mở tài liệu số (${data.format})
+              </a>
+            </div>
           </div>
-        </div>
-      `;
-    } else {
-      resultBox.innerHTML = `
-        <div class="alert alert-danger">
-          <div>
-            <h4 style="font-weight: 700; margin-bottom: 4px;">⛔ TRUY CẬP BỊ TỪ CHỐI [${data.errorCode || 'ACCESS_DENIED'}]</h4>
-            <p>${data.message}</p>
+        `;
+      } else {
+        readBox.innerHTML = `
+          <div class="alert alert-danger">
+            <strong>⛔ Không thể đọc trực tuyến [${data.errorCode || res.status}]:</strong> ${data.message || 'Truy cập bị từ chối.'}
           </div>
-        </div>
-      `;
+        `;
+      }
     }
 
-    // Refresh logs to show newly created log record immediately
     loadAccessLogs();
   } catch (err) {
-    resultBox.style.display = 'block';
-    resultBox.innerHTML = `<div class="alert alert-danger">Lỗi kết nối kiểm tra bản quyền: ${err.message}</div>`;
+    if (readBox) {
+      readBox.style.display = 'block';
+      readBox.innerHTML = `<div class="alert alert-danger">Lỗi mạng khi đọc trực tuyến: ${err.message}</div>`;
+    }
   } finally {
-    btn.disabled = false;
-    btn.innerText = "📖 Thẩm định quyền & Đọc trực tuyến";
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = "📖 Đọc trực tuyến";
+    }
   }
 }
 
@@ -611,6 +688,7 @@ async function loadMembers() {
       renderMembers(state.members);
     }
     populateMemberDropdowns();
+    populateAuthorLinkDropdowns();
   } catch (err) {
     if (tbody) {
       tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color: var(--danger);">Lỗi tải độc giả: ${err.message}</td></tr>`;
@@ -624,14 +702,15 @@ async function loadMembers() {
 async function loadAuthors() {
   const tbody = document.getElementById('authorsBody');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Đang tải danh sách tác giả...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Đang tải danh sách tác giả...</td></tr>';
   try {
     const res = await fetch(`${API_BASE}/api/authors`);
     if (!res.ok) throw new Error("HTTP " + res.status);
     state.authors = await res.json();
     renderAuthors(state.authors);
+    populateAuthorLinkDropdowns();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="color: var(--danger);">Lỗi tải tác giả: ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state" style="color: var(--danger);">Lỗi tải tác giả: ${err.message}</td></tr>`;
   }
 }
 
@@ -639,14 +718,18 @@ function renderAuthors(list) {
   const tbody = document.getElementById('authorsBody');
   if (!tbody) return;
   if (!list || list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Chưa có tác giả nào trong cơ sở dữ liệu.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Chưa có tác giả nào trong cơ sở dữ liệu.</td></tr>';
     return;
   }
 
   tbody.innerHTML = list.map(a => {
-    const personInfo = a.personId != null
-      ? `<span class="badge badge-success">Person #${a.personId}</span><br><strong>${a.personName || '-'}</strong>${a.personEmail ? `<br><small style="color: var(--text-muted);">${a.personEmail}</small>` : ''}`
-      : '<span class="badge badge-secondary">Chưa liên kết (NULL)</span>';
+    let userInfo = '<span class="badge badge-secondary">Chưa liên kết (NULL)</span>';
+    if (a.personId != null) {
+      const memberBadge = a.memberId
+        ? `<span class="badge badge-info">MEMBER: ${a.memberId} (${a.memberType})</span>`
+        : '<span class="badge badge-secondary">Không phải MEMBER</span>';
+      userInfo = `<span class="badge badge-success">Person #${a.personId}</span> ${memberBadge}<br><strong>${a.personName || '-'}</strong>${a.personEmail ? `<br><small style="color: var(--text-muted);">${a.personEmail}</small>` : ''}`;
+    }
 
     const resources = Array.isArray(a.resources) ? a.resources : [];
     const resourceListHtml = resources.length > 0
@@ -657,15 +740,208 @@ function renderAuthors(list) {
       <tr>
         <td><strong>#${a.authorId}</strong></td>
         <td><strong>${a.authorName}</strong></td>
-        <td>${personInfo}</td>
+        <td>${userInfo}</td>
         <td><strong>${a.resourceCount || 0}</strong></td>
         <td>${resourceListHtml}</td>
-        <td>
-          <button class="btn btn-primary btn-sm" onclick="lookupAuthorResources(${a.authorId})">Tra cứu</button>
-        </td>
       </tr>
     `;
   }).join('');
+}
+
+function populateAuthorLinkDropdowns() {
+  const authorSelect = document.getElementById('linkAuthorSelect');
+  if (authorSelect) {
+    const prevOpt = authorSelect.options[authorSelect.selectedIndex];
+    const prevResId = prevOpt && prevOpt.dataset ? prevOpt.dataset.resourceId : '';
+    authorSelect.innerHTML = '<option value="">-- Chọn tài nguyên --</option>';
+
+    const resourceEntries = [];
+    state.authors.forEach(a => {
+      const resources = Array.isArray(a.resources) ? a.resources : [];
+      resources.forEach(r => {
+        resourceEntries.push({
+          resourceId: r.resourceId,
+          title: r.title,
+          authorId: a.authorId,
+          personId: a.personId,
+          personName: a.personName
+        });
+      });
+    });
+    resourceEntries.sort((x, y) => x.resourceId - y.resourceId);
+
+    resourceEntries.forEach(entry => {
+      const opt = document.createElement('option');
+      opt.value = entry.authorId;
+      opt.dataset.resourceId = String(entry.resourceId);
+      const linkTag = entry.personId != null
+        ? ` [Đã liên kết Person #${entry.personId}]`
+        : ' [Chưa liên kết Person]';
+      opt.textContent = `[Resource #${entry.resourceId}] ${entry.title}${linkTag}`;
+      if (prevResId && String(entry.resourceId) === prevResId) {
+        opt.selected = true;
+      }
+      authorSelect.appendChild(opt);
+    });
+  }
+
+  const personSelect = document.getElementById('linkPersonSelect');
+  if (personSelect) {
+    const prev = personSelect.value;
+    personSelect.innerHTML = '<option value="">-- Chọn người dùng --</option>';
+    state.members.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.personId;
+      const tag = m.isMember ? `${m.memberId} · ${m.memberType}` : 'Ngoài trường';
+      opt.textContent = `[Person #${m.personId}] ${m.name} (${tag})`;
+      personSelect.appendChild(opt);
+    });
+    if (prev) personSelect.value = prev;
+  }
+
+  updateLinkPreview();
+}
+
+function updateLinkPreview() {
+  const previewBox = document.getElementById('linkPreviewBox');
+  const authorSelect = document.getElementById('linkAuthorSelect');
+  const personSelect = document.getElementById('linkPersonSelect');
+  if (!previewBox || !authorSelect || !personSelect) return;
+
+  const authorId = parseInt(authorSelect.value, 10);
+  const selectedOpt = authorSelect.options[authorSelect.selectedIndex];
+  const resourceId = selectedOpt && selectedOpt.dataset && selectedOpt.dataset.resourceId
+    ? parseInt(selectedOpt.dataset.resourceId, 10) : null;
+  const personId = parseInt(personSelect.value, 10);
+  if (!authorId && !personId) {
+    previewBox.style.display = 'none';
+    previewBox.innerHTML = '';
+    return;
+  }
+
+  const author = state.authors.find(a => a.authorId === authorId);
+  const resourceObj = author && Array.isArray(author.resources)
+    ? author.resources.find(r => r.resourceId === resourceId) : null;
+  const person = state.members.find(m => m.personId === personId);
+
+  const resourceHtml = (author && resourceObj)
+    ? `<strong>RESOURCE #${resourceObj.resourceId}:</strong> ${resourceObj.title} — ${
+        author.personId != null
+          ? `<span class="badge badge-warning">Đang liên kết Person #${author.personId} (${author.personName || '-'})</span>`
+          : '<span class="badge badge-secondary">Chưa liên kết (NULL)</span>'
+      }`
+    : '<em>Chưa chọn RESOURCE</em>';
+
+  const personHtml = person
+    ? `<strong>PERSON #${person.personId}:</strong> ${person.name} (${person.email || 'Không có email'}) — ${
+        person.isMember ? `${person.memberId} (${person.memberType})` : 'Ngoài trường'
+      }`
+    : '<em>Chưa chọn PERSON</em>';
+
+  previewBox.style.display = 'block';
+  previewBox.innerHTML = `
+    <div class="alert alert-info">
+      <div>
+        <div style="margin-bottom: 4px;">${resourceHtml}</div>
+        <div>${personHtml}</div>
+      </div>
+    </div>
+  `;
+}
+
+let pendingOverwriteLink = null;
+
+async function handleAuthorPersonLink(event) {
+  event.preventDefault();
+  const authorSelect = document.getElementById('linkAuthorSelect');
+  const authorId = parseInt(authorSelect.value, 10);
+  const selectedOpt = authorSelect.options[authorSelect.selectedIndex];
+  const resourceId = selectedOpt && selectedOpt.dataset && selectedOpt.dataset.resourceId
+    ? parseInt(selectedOpt.dataset.resourceId, 10) : null;
+  const personId = parseInt(document.getElementById('linkPersonSelect').value, 10);
+
+  if (!authorId || !personId) {
+    showAlert('danger', 'Vui lòng chọn cả RESOURCE và PERSON để xác nhận liên kết.');
+    return;
+  }
+
+  const author = state.authors.find(a => a.authorId === authorId);
+  const resourceObj = author && Array.isArray(author.resources)
+    ? author.resources.find(r => r.resourceId === resourceId) : null;
+  const person = state.members.find(m => m.personId === personId);
+  if (author && author.personId != null && author.personId !== personId) {
+    pendingOverwriteLink = { authorId, personId };
+    const msgEl = document.getElementById('overwriteLinkMessage');
+    if (msgEl) {
+      const resLabel = resourceObj ? `Tài nguyên <strong>#${resourceObj.resourceId} (${resourceObj.title})</strong>` : 'Tài nguyên đã chọn';
+      msgEl.innerHTML = `${resLabel} hiện đã liên kết với <strong>Person #${author.personId} (${author.personName || '-'})</strong>.<br>Bạn có chắc chắn muốn <strong>ghi đè</strong> sang <strong>Person #${personId} (${person ? person.name : ''})</strong> không?`;
+    }
+    const modal = document.getElementById('overwriteLinkModal');
+    if (modal) modal.classList.add('show');
+    return;
+  }
+
+  await submitAuthorPersonLink(authorId, personId, false);
+}
+
+function closeOverwriteLinkModal() {
+  pendingOverwriteLink = null;
+  const modal = document.getElementById('overwriteLinkModal');
+  if (modal) modal.classList.remove('show');
+}
+
+async function confirmOverwriteLink() {
+  if (!pendingOverwriteLink) return;
+  const { authorId, personId } = pendingOverwriteLink;
+  closeOverwriteLinkModal();
+  await submitAuthorPersonLink(authorId, personId, true);
+}
+
+async function submitAuthorPersonLink(authorId, personId, overwrite) {
+  const resultBox = document.getElementById('linkResultBox');
+  const btn = document.getElementById('btnConfirmAuthorLink');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = 'Đang xác nhận liên kết...';
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/authors/${authorId}/person-link`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ personId, overwrite })
+    });
+    const data = await res.json();
+
+    if (resultBox) {
+      resultBox.style.display = 'block';
+      if (res.ok && data.success) {
+        resultBox.innerHTML = `
+          <div class="alert alert-success">
+            <strong>✅ ${data.message}</strong>
+          </div>
+        `;
+        await loadAuthors();
+        await loadMembers();
+      } else {
+        resultBox.innerHTML = `
+          <div class="alert alert-danger">
+            <strong>⛔ Không thể liên kết [${data.errorCode || res.status}]:</strong> ${data.message || 'Lỗi xác nhận liên kết'}
+          </div>
+        `;
+      }
+    }
+  } catch (err) {
+    if (resultBox) {
+      resultBox.style.display = 'block';
+      resultBox.innerHTML = `<div class="alert alert-danger">Lỗi mạng khi liên kết: ${err.message}</div>`;
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = '🔗 Xác nhận liên kết PERSON – RESOURCE';
+    }
+  }
 }
 
 async function handleAuthorLookup(event) {

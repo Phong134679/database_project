@@ -27,7 +27,7 @@ flowchart LR
 |---|---|---|
 | Danh tính và tư cách thành viên | `PERSON`, `UNIVERSITY_MEMBER` | Một người là `PERSON`; chỉ người có bản ghi `UNIVERSITY_MEMBER` mới được mượn. `member_id` là mã độc lập, không phải `person_id`. |
 | Danh mục và bản sao sách | `RESOURCE`, `PHYSICAL_BOOK`, `BOOK_COPY` | Sách là một `RESOURCE` có subtype `PHYSICAL_BOOK`; từng cuốn/bản sao nằm ở `BOOK_COPY`. Một tài nguyên cũng có thể đồng thời có subtype khác. |
-| Tạp chí số | `RESOURCE`, `DIGITAL_JOURNAL`, `AUTHOR_OF` | Tạp chí dùng cùng `RESOURCE` để lưu tên/chủ đề/cờ công khai; bảng subtype chứa URL, định dạng, dung lượng. Tác giả nối với tài nguyên qua `AUTHOR_OF`. |
+| Tác giả và tạp chí số | `RESOURCE`, `DIGITAL_JOURNAL`, `AUTHOR`, `AUTHOR_OF` | Tạp chí dùng cùng `RESOURCE` để lưu tên/chủ đề/cờ công khai; bảng subtype chứa URL, định dạng, dung lượng. `AUTHOR` lưu danh tính tác giả độc lập với `PERSON` (`person_id` nullable `UNIQUE`); `AUTHOR_OF(resource_id PK, author_id FK)` đảm bảo mỗi `RESOURCE` có tối đa một tác giả. |
 | Điều kiện license | `LICENSE_PACKAGE`, `RESOURCE_LICENSE`, `GRANTED_LICENSE` | `RESOURCE_LICENSE` liệt kê các gói bắt buộc; `GRANTED_LICENSE` ghi gói đã cấp cho một người. Người phải có đủ các gói bắt buộc. |
 | Mượn, trả, phạt | `BORROW`, `FINE`, `PAYMENT_TRANSACTION` | Mỗi lượt mượn tham chiếu mã thành viên và mã bản sao. Phạt nối với lượt mượn; giao dịch thanh toán nối với phiếu phạt. |
 | Nhật ký xem tạp chí | `ACCESS_LOG` | Chỉ có các lần được phép mới được ghi. `person_id` có thể NULL cho Guest; IP được tạo giả lập, không phải IP thật. |
@@ -41,7 +41,7 @@ Các bảng và ràng buộc nằm trong schema SQL; mô tả quan hệ dễ đ�
 **Luồng:**
 
 1. `Project/start_server.sh` biên dịch mã Java rồi chạy `com.library.api.ApiServer` ở cổng 8080.
-2. `ApiServer` đăng ký `/api/health`, `/api/resources`, `/api/copies`, `/api/members`, `/api/borrows`, `/api/fines`, `/api/digital-journals`, `/api/access-logs`, `/api/licenses`, `/api/granted-licenses`; các URL còn lại được giao cho static handler phục vụ `Project/web`.
+2. `ApiServer` đăng ký `/api/health`, `/api/resources` (kèm `/api/resources/{id}/eligibility`), `/api/copies`, `/api/members`, `/api/borrows`, `/api/fines`, `/api/digital-journals`, `/api/digital-resources/{id}/read`, `/api/access-logs`, `/api/licenses`, `/api/granted-licenses`, `/api/authors` (kèm `/api/authors/{id}/resources` và `/api/authors/{id}/person-link`); các URL còn lại được giao cho static handler phục vụ `Project/web`.
 3. Giao diện `web/app.js` gọi health check và tải danh mục, thành viên, bản sao, lượt mượn, phạt, access log và license.
 4. `Main.java` chỉ thử kết nối MySQL server/database và thông báo trạng thái; nó không khởi chạy API.
 5. `DatabaseInitializer` là tiện ích riêng để tạo schema/nạp dữ liệu; nó không được tự động gọi khi ApiServer khởi động.
@@ -126,14 +126,14 @@ Một tài nguyên được phân loại từ sự hiện diện của các bả
 - **P1 — “Xác nhận thanh toán” chỉ đổi trạng thái DB:** không có số tiền nhận, phương thức, mã đối soát hay tích hợp cổng thanh toán. Mã hiện tại ghi nhận xác nhận của thủ thư, không chứng minh tiền đã được thu.
 - **P1 — Không có xác thực/ủy quyền thủ thư:** bất kỳ client nào gọi được API có thể xác nhận phạt là đã thanh toán; cùng với API không khóa truy cập, lịch sử tài chính có thể bị làm sai.
 
-### 3.8. Truy cập tạp chí số và ghi access log
+### 3.8. Thẩm định quyền trên tài nguyên, đọc trực tuyến và ghi access log
 
-**Luồng:**
+**Luồng (đã tách thẩm định khỏi đọc trực tuyến ở Tab 4):**
 
-1. Giao diện lấy resource từ `/api/resources` để dựng danh sách journal và tùy chọn một `personId`; để trống thì gọi như Guest. Backend cũng có `GET /api/digital-journals` trả danh sách subtype journal, nhưng giao diện hiện không gọi route đó.
-2. Gửi `POST /api/digital-journals/{resourceId}/access`.
-3. `DigitalJournalService` kiểm tra journal tồn tại. Guest chỉ được qua nếu `RESOURCE.is_public = TRUE`. Người có `personId` phải tồn tại; tác giả được qua; người không phải tác giả phải có ít nhất một license bắt buộc và đủ tất cả gói tương ứng.
-4. Chỉ khi được phép, hệ thống chèn `ACCESS_LOG` và trả `url`, metadata cho giao diện mở tài liệu. Truy cập bị từ chối không được ghi log.
+1. Giao diện lấy danh sách chung từ `/api/resources` (bao gồm `PHYSICAL_BOOK`, `DIGITAL_JOURNAL`, hoặc cả hai) và tùy chọn `personId` (để trống = Guest).
+2. Khi bấm **Thẩm định quyền**, frontend gọi `GET /api/resources/{resourceId}/eligibility?personId=...`. `ResourceService.evaluateEligibility()` chạy trên kết nối chỉ đọc (`conn.setReadOnly(true)`), đánh giá độc lập `canBorrow` (bản in) và `canReadDigital` (bản số), **không** ghi `ACCESS_LOG`, **không** sửa `BORROW`/`BOOK_COPY`/license.
+3. Nút **Đọc trực tuyến** chỉ hiển thị khi `isDigitalJournal = true` và `canReadDigital = true`. Khi người dùng bấm nút này, frontend gọi `POST /api/digital-resources/{resourceId}/read` (hoặc `/api/digital-journals/{resourceId}/access`).
+4. `DigitalJournalService` kiểm tra lại quyền trên server: Guest qua nếu `is_public = TRUE`; người có `personId` qua nếu là tác giả (`PERSON → AUTHOR → AUTHOR_OF`) hoặc có đủ toàn bộ license trong `RESOURCE_LICENSE`. Chỉ khi hợp lệ mới ghi `ACCESS_LOG` và trả `url`.
 5. `GET /api/access-logs` liệt kê log; tên hiển thị là Guest hoặc tên PERSON.
 
 **Điểm cần hiểu đúng:** `is_public` được dùng cho nhánh Guest. Khi client gửi một `personId`, public flag không tự động miễn license cho người không phải tác giả; đây là hành vi được ghi trong comment schema. Giao diện gắn nhãn public là “Open Access”, nên có thể tạo kỳ vọng khác nếu người xem chọn một danh tính.
@@ -160,6 +160,14 @@ Một tài nguyên được phân loại từ sự hiện diện của các bả
 
 - **P1 — Grant/revoke không có kiểm soát vai trò:** API cho phép cấp và thu hồi quyền license mà không có xác thực thủ thư hay quyền quản trị.
 - **P2 — Thu hồi license có hiệu lực ngay cho các lần kiểm tra kế tiếp:** đây là hành vi nhất quán với mô hình hiện tại; nếu cần lịch sử cấp/thu hồi hoặc ngày hiệu lực, schema hiện tại chỉ lưu trạng thái đang có, không lưu lịch sử sự kiện.
+
+### 3.9a. Quản lý Tác giả, Tra cứu theo `author_id` và Liên kết `PERSON` – `RESOURCE` (Tab 5)
+
+**Luồng:**
+
+- `GET /api/authors`: liệt kê các `AUTHOR`, thông tin `USER` (`PERSON` + trạng thái `UNIVERSITY_MEMBER` nếu đã liên kết), số tác phẩm và danh sách `RESOURCE` tương ứng.
+- `GET /api/authors/{authorId}/resources`: truy vấn trực tiếp qua chỉ mục `AUTHOR_OF.author_id` (`idx_author_of_author`) để trả danh sách tài nguyên của tác giả đó.
+- `PUT /api/authors/{authorId}/person-link` (`{ "personId", "overwrite"? }`): xác nhận hoặc ghi đè liên kết `AUTHOR.person_id` sau khi người dùng xem trước hồ sơ `RESOURCE` và `PERSON` (có pop-up xác nhận ghi đè khi tài nguyên/tác giả đã gắn với `PERSON` trước đó), đồng thời luôn bảo toàn ràng buộc `UNIQUE(AUTHOR.person_id)`.
 
 ### 3.10. Chức năng không được cung cấp qua API
 

@@ -14,11 +14,12 @@ Hệ thống Quản lý Thư viện Số và Kho Lưu trữ Mở — ứng dụn
   - Tự động chặn mượn nếu thành viên đang giữ sách quá hạn, có phiếu phạt chưa thanh toán, đạt giới hạn mượn, bản sao không sẵn sàng, hoặc thiếu gói bản quyền (tác giả của sách được miễn kiểm tra bản quyền cho chính tài nguyên đó).
   - Trả sách trễ hạn tự động phát sinh hoặc cộng dồn phiếu phạt **50,000 VND** (`Unpaid`).
 - **Quản lý Tiền phạt (`FINE` & `PAYMENT_TRANSACTION`)**: Thủ thư xác nhận thanh toán phiếu phạt (`Unpaid` → `Completed`) và lưu lịch sử giao dịch.
-- **Truy cập Tạp chí Số & Bản quyền (`DIGITAL_JOURNAL`, `LICENSE_PACKAGE`, `GRANTED_LICENSE`, `ACCESS_LOG`)**:
-  - **Guest** (không định danh): Chỉ truy cập được tạp chí công khai (`is_public = TRUE`).
+- **Thẩm định quyền & Truy cập Tài liệu số (`RESOURCE`, `DIGITAL_JOURNAL`, `LICENSE_PACKAGE`, `GRANTED_LICENSE`, `ACCESS_LOG`)**:
+  - **Thẩm định chỉ đọc (Tab 4)**: Kiểm tra độc lập khả năng mượn bản in (`canBorrow`) và đọc bản số (`canReadDigital`) trên `RESOURCE` chung mà không ghi `ACCESS_LOG` hay thay đổi License.
+  - **Đọc trực tuyến (Tab 4)**: Chỉ khả dụng khi tài nguyên có `DIGITAL_JOURNAL` và đủ điều kiện đọc số; backend kiểm tra lại quyền trước khi ghi `ACCESS_LOG` và trả URL đọc.
+  - **Guest** (không định danh): Chỉ đọc được tài liệu số công khai (`is_public = TRUE`).
   - **Người dùng định danh (`PERSON`)**: Được truy cập nếu là tác giả (tra cứu qua `PERSON.person_id → AUTHOR.person_id → AUTHOR.author_id → AUTHOR_OF.resource_id`) hoặc sở hữu đầy đủ các gói bản quyền bắt buộc (`GRANTED_LICENSE`).
-  - **Tác giả & Tác phẩm (`AUTHOR`, `AUTHOR_OF`)**: Hồ sơ tác giả tồn tại độc lập với `PERSON` (liên kết tùy chọn qua `AUTHOR.person_id` nullable `UNIQUE`), mỗi tài nguyên có tối đa một tác giả qua `AUTHOR_OF(resource_id PK, author_id FK)`.
-  - Mọi lượt truy cập hợp lệ đều được ghi nhận vào `ACCESS_LOG`.
+  - **Tác giả & Tác phẩm (Tab 5 — `AUTHOR`, `AUTHOR_OF`)**: Hồ sơ tác giả tồn tại độc lập với `PERSON` (liên kết tùy chọn qua `AUTHOR.person_id` nullable `UNIQUE`), mỗi tài nguyên có tối đa một tác giả qua `AUTHOR_OF(resource_id PK, author_id FK)`. Hỗ trợ tra cứu tác phẩm theo `author_id`, hiển thị trạng thái `MEMBER` ở cột `USER`, và xác nhận/ghi đè liên kết `PERSON` – `RESOURCE`.
   - Hỗ trợ cấp và thu hồi quyền bản quyền thủ công cho từng `PERSON`.
 
 ---
@@ -118,11 +119,13 @@ Mở trình duyệt tại: **http://localhost:8080/**
 | Method | Endpoint | Mô tả |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Kiểm tra trạng thái hoạt động của API Server |
-| `GET` | `/api/resources` | Lấy danh mục tài nguyên (sách in, tạp chí số, bản sao, license) |
+| `GET` | `/api/resources` | Lấy danh mục tài nguyên (sách in, tạp chí số, bản sao, license, tác giả) |
+| `GET` | `/api/resources/{resourceId}/eligibility` | Thẩm định quyền chỉ đọc (`?personId=...`, bỏ trống = Guest) cho cả bản in (`canBorrow`) và bản số (`canReadDigital`), không ghi log |
 | `GET` | `/api/copies` | Lấy danh sách toàn bộ bản sao sách vật lý |
 | `GET` | `/api/members` | Lấy danh sách người dùng, trạng thái thành viên, hạn mức và điều kiện mượn (dùng cho dropdown Tab 2 & Tab 4) |
 | `GET` | `/api/authors` | Lấy danh sách tác giả (`AUTHOR`), liên kết `PERSON` tùy chọn và danh sách tác phẩm |
 | `GET` | `/api/authors/{authorId}/resources` | Tra cứu danh sách tài nguyên của tác giả theo `AUTHOR_OF.author_id` |
+| `PUT` | `/api/authors/{authorId}/person-link` | Xác nhận hoặc ghi đè liên kết `AUTHOR.person_id` (`{ "personId", "overwrite"? }`), tôn trọng `UNIQUE` |
 | `GET` | `/api/borrows` | Lấy danh sách lượt mượn và trạng thái (`Active`, `Overdue`, `Returned`) |
 | `POST` | `/api/borrows` | Tạo lượt mượn mới (`{ "memberId", "copyId" }`) |
 | `POST` | `/api/borrows/{id}/return` | Trả sách (`{ "returnDate"? }`) và tự động tính phạt nếu trễ hạn |
@@ -130,7 +133,8 @@ Mở trình duyệt tại: **http://localhost:8080/**
 | `GET` | `/api/fines/{id}` | Xem chi tiết một phiếu phạt |
 | `POST` | `/api/fines/{id}/payments` | Xác nhận đã thanh toán phiếu phạt |
 | `GET` | `/api/digital-journals` | Lấy danh sách tạp chí số |
-| `POST` | `/api/digital-journals/{id}/access` | Thẩm định quyền đọc tạp chí số (`{ "personId"? }`) và ghi `ACCESS_LOG` |
+| `POST` | `/api/digital-resources/{id}/read` | Kiểm tra lại quyền đọc số (`{ "personId"? }`), ghi `ACCESS_LOG` nếu hợp lệ và trả URL đọc |
+| `POST` | `/api/digital-journals/{id}/access` | Endpoint tương thích cũ cho đọc tạp chí số (`{ "personId"? }`) |
 | `GET` | `/api/access-logs` | Lấy nhật ký truy cập tạp chí số |
 | `GET` | `/api/licenses` | Lấy danh sách các gói bản quyền (`LICENSE_PACKAGE`) |
 | `GET` | `/api/granted-licenses` | Lấy danh sách cấp phép bản quyền hiện có |

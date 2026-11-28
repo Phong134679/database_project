@@ -14,7 +14,7 @@ Bộ `SQL_Reference` này là **tài liệu tham khảo độc lập**, tái hi�
 ```text
 SQL_Reference/
 ├── README.md                     # Tài liệu hướng dẫn & bảng đối chiếu Java ↔ SQL
-├── 01_views_reference.sql        # 8 Database Views tương ứng truy vấn tổng hợp trong Repository/Service
+├── 01_views_reference.sql        # 9 Database Views tương ứng truy vấn tổng hợp trong Repository/Service
 ├── 02_functions_reference.sql    # 3 Stored Functions tương ứng logic dùng chung trong Service
 ├── 03_procedures_reference.sql   # 7 Stored Procedures tương ứng nghiệp vụ giao dịch trong Service
 ├── 04_verification_queries.sql   # Các truy vấn read-only kiểm tra View, JOIN, NULL, subtype
@@ -36,6 +36,9 @@ SQL_Reference/
 | `FineRepository` | `findAllFinesDetailed()` | Danh sách phiếu phạt kèm giao dịch thanh toán mới nhất | `VIEW_FINES_DETAILED` |
 | `AccessLogRepository` + `DigitalJournalService` | `findAllDetailedRaw()` + `getAllAccessLogsDetailed()` | Nhật ký truy cập tạp chí số (`Guest` hoặc tên `PERSON`) | `VIEW_ACCESS_LOGS_DETAILED` |
 | `GrantedLicenseRepository` | `findAllDetailed()` | Danh sách cấp phép bản quyền | `VIEW_GRANTED_LICENSES_DETAILED` |
+| `AuthorRepository` | `findAllWithResources()`, `findDetailedById()` | Danh sách tác giả (`AUTHOR`), liên kết `PERSON` tùy chọn, trạng thái `MEMBER` và số tác phẩm | `VIEW_AUTHORS_DETAILED` |
+| `ResourceService` | `evaluateEligibility(Integer, int)` | Thẩm định chỉ đọc khả năng mượn bản in (`canBorrow`) & đọc bản số (`canReadDigital`) trên `RESOURCE` (không ghi log) | *(Read-only Java Service; đối chiếu logic `sp_borrow_book` & `sp_access_digital_journal`)* |
+| `AuthorService` | `linkAuthorToPerson(int, int, boolean)` | Xác nhận hoặc ghi đè liên kết `AUTHOR.person_id` (tôn trọng `UNIQUE`) | *(Java Transaction; cập nhật `AUTHOR.person_id`)* |
 | `ResourceService` | `hasAllRequiredLicenses(Connection, int, int)` | Kiểm tra `PERSON` có đủ mọi license yêu cầu của `RESOURCE` | `fn_has_all_required_licenses` |
 | `MemberService` | `getBorrowQuota(String)` | Tính quota mượn (`FACULTY=10`, `STUDENT=3`) | `fn_get_borrow_quota` |
 | `MemberService` | `getLoanDurationDays(String)` | Tính số ngày mượn (`FACULTY=30`, `STUDENT=14`) | `fn_get_loan_duration_days` |
