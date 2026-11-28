@@ -41,7 +41,10 @@ public class DigitalJournalRepository {
     }
 
     public boolean isAuthorOfResource(Connection conn, int personId, int resourceId) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM AUTHOR_OF WHERE person_id = ? AND resource_id = ?";
+        String sql = "SELECT COUNT(*) " +
+                     "FROM AUTHOR a " +
+                     "INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id " +
+                     "WHERE a.person_id = ? AND ao.resource_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, personId);
             ps.setInt(2, resourceId);

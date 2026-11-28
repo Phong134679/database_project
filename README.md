@@ -16,7 +16,8 @@ Hệ thống Quản lý Thư viện Số và Kho Lưu trữ Mở — ứng dụn
 - **Quản lý Tiền phạt (`FINE` & `PAYMENT_TRANSACTION`)**: Thủ thư xác nhận thanh toán phiếu phạt (`Unpaid` → `Completed`) và lưu lịch sử giao dịch.
 - **Truy cập Tạp chí Số & Bản quyền (`DIGITAL_JOURNAL`, `LICENSE_PACKAGE`, `GRANTED_LICENSE`, `ACCESS_LOG`)**:
   - **Guest** (không định danh): Chỉ truy cập được tạp chí công khai (`is_public = TRUE`).
-  - **Người dùng định danh (`PERSON`)**: Được truy cập nếu là tác giả (`AUTHOR_OF`) hoặc sở hữu đầy đủ các gói bản quyền bắt buộc (`GRANTED_LICENSE`).
+  - **Người dùng định danh (`PERSON`)**: Được truy cập nếu là tác giả (tra cứu qua `PERSON.person_id → AUTHOR.person_id → AUTHOR.author_id → AUTHOR_OF.resource_id`) hoặc sở hữu đầy đủ các gói bản quyền bắt buộc (`GRANTED_LICENSE`).
+  - **Tác giả & Tác phẩm (`AUTHOR`, `AUTHOR_OF`)**: Hồ sơ tác giả tồn tại độc lập với `PERSON` (liên kết tùy chọn qua `AUTHOR.person_id` nullable `UNIQUE`), mỗi tài nguyên có tối đa một tác giả qua `AUTHOR_OF(resource_id PK, author_id FK)`.
   - Mọi lượt truy cập hợp lệ đều được ghi nhận vào `ACCESS_LOG`.
   - Hỗ trợ cấp và thu hồi quyền bản quyền thủ công cho từng `PERSON`.
 
@@ -33,14 +34,14 @@ database_project/
 │   │       ├── Main.java                         # Kiểm tra kết nối MySQL Server & database library_db
 │   │       ├── api/                              # ApiServer (port 8080), HttpUtils, JsonUtils
 │   │       ├── service/                          # Logic nghiệp vụ & điều phối JDBC transaction
-│   │       ├── repository/                       # Truy vấn JDBC (PreparedStatement) trên 14 bảng MySQL
-│   │       ├── model/                            # 10 lớp Entity POJO
+│   │       ├── repository/                       # Truy vấn JDBC (PreparedStatement) trên 15 bảng MySQL
+│   │       ├── model/                            # 11 lớp Entity POJO
 │   │       ├── validation/                       # Kiểm tra dữ liệu đầu vào & tồn tại thực thể
 │   │       ├── exception/                        # Hệ thống ngoại lệ chuẩn hóa (errorCode + HTTP status)
 │   │       └── util/                             # DatabaseConnection, DatabaseInitializer, TransactionManager
 │   ├── web/                                      # Giao diện Web SPA (index.html, style.css, app.js)
 │   ├── lib/                                      # Thư viện: mysql-connector-j, gson
-│   ├── 01_create_database_final_v2.sql           # Script tạo database library_db và 14 bảng
+│   ├── 01_create_database_final_v2.sql           # Script tạo database library_db và 15 bảng
 │   ├── 02_insert_data_final_v2.sql               # Script nạp dữ liệu mẫu
 │   └── start_server.sh                           # Script biên dịch & khởi chạy server trên cổng 8080
 ├── SQL_Reference/                                # Bộ SQL tham khảo độc lập (Views/Functions/Procedures)
@@ -119,7 +120,9 @@ Mở trình duyệt tại: **http://localhost:8080/**
 | `GET` | `/api/health` | Kiểm tra trạng thái hoạt động của API Server |
 | `GET` | `/api/resources` | Lấy danh mục tài nguyên (sách in, tạp chí số, bản sao, license) |
 | `GET` | `/api/copies` | Lấy danh sách toàn bộ bản sao sách vật lý |
-| `GET` | `/api/members` | Lấy danh sách người dùng, trạng thái thành viên, hạn mức và điều kiện mượn |
+| `GET` | `/api/members` | Lấy danh sách người dùng, trạng thái thành viên, hạn mức và điều kiện mượn (dùng cho dropdown Tab 2 & Tab 4) |
+| `GET` | `/api/authors` | Lấy danh sách tác giả (`AUTHOR`), liên kết `PERSON` tùy chọn và danh sách tác phẩm |
+| `GET` | `/api/authors/{authorId}/resources` | Tra cứu danh sách tài nguyên của tác giả theo `AUTHOR_OF.author_id` |
 | `GET` | `/api/borrows` | Lấy danh sách lượt mượn và trạng thái (`Active`, `Overdue`, `Returned`) |
 | `POST` | `/api/borrows` | Tạo lượt mượn mới (`{ "memberId", "copyId" }`) |
 | `POST` | `/api/borrows/{id}/return` | Trả sách (`{ "returnDate"? }`) và tự động tính phạt nếu trễ hạn |

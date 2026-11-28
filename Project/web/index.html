@@ -35,7 +35,7 @@
       <button class="tab-btn" onclick="switchTab('tab-borrow', this)">🔄 2. Mượn & Trả sách</button>
       <button class="tab-btn" onclick="switchTab('tab-fines', this)">💰 3. Tiền phạt & Thanh toán</button>
       <button class="tab-btn" onclick="switchTab('tab-digital', this)">🌐 4. Tài liệu số & Nhật ký</button>
-      <button class="tab-btn" onclick="switchTab('tab-members', this)">👥 5. Quản lý Độc giả</button>
+      <button class="tab-btn" onclick="switchTab('tab-authors', this)">✍️ 5. Tác giả &amp; Tác phẩm</button>
     </nav>
 
     <!-- ==================================================================== -->
@@ -305,31 +305,48 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- TAB 5: QUẢN LÝ ĐỘC GIẢ (MEMBERS) -->
+    <!-- TAB 5: TÁC GIẢ & TÁC PHẨM (AUTHORS & RESOURCES) -->
     <!-- ==================================================================== -->
-    <section id="tab-members" class="tab-content">
+    <section id="tab-authors" class="tab-content">
+      <!-- Tra cứu resource theo author_id -->
       <div class="card">
         <div class="card-title">
-          <span>Danh sách Người dùng & Độc giả trong Hệ thống (PERSON & UNIVERSITY_MEMBER)</span>
-          <button class="btn btn-secondary btn-sm" onclick="loadMembers()">🔄 Làm mới</button>
+          <span>Tra cứu Tài nguyên theo Mã Tác giả (<code>author_id</code>)</span>
+        </div>
+        <p class="hint" style="margin-bottom: 16px;">
+          Truy vấn trực tiếp qua <code>GET /api/authors/{authorId}/resources</code> sử dụng chỉ mục trên <code>AUTHOR_OF.author_id</code>.
+        </p>
+
+        <form id="authorLookupForm" onsubmit="handleAuthorLookup(event)" class="search-bar" style="margin-bottom: 0;">
+          <input type="number" id="authorLookupInput" min="1" placeholder="Nhập author_id (ví dụ: 101, 102, 105...)" required>
+          <button type="submit" class="btn btn-primary" id="btnAuthorLookup">🔍 Tra cứu tài nguyên</button>
+          <button type="button" class="btn btn-secondary" onclick="clearAuthorLookup()">Xóa kết quả</button>
+        </form>
+
+        <div id="authorLookupResult" style="margin-top: 20px; display: none;"></div>
+      </div>
+
+      <!-- Danh sách tác giả và các resource -->
+      <div class="card">
+        <div class="card-title">
+          <span>Danh sách Tác giả &amp; Tác phẩm (<code>AUTHOR</code> &amp; <code>AUTHOR_OF</code>)</span>
+          <button class="btn btn-secondary btn-sm" onclick="loadAuthors()">🔄 Làm mới</button>
         </div>
 
         <div class="table-responsive">
-          <table id="membersTable">
+          <table id="authorsTable">
             <thead>
               <tr>
-                <th>Person ID</th>
-                <th>Họ và tên</th>
-                <th>Vai trò</th>
-                <th>Mã thành viên</th>
-                <th>Ngành / Học hàm</th>
-                <th>Đang mượn / Quota</th>
-                <th>Nợ phạt</th>
-                <th>Tư cách mượn sách (BR01/BR05)</th>
+                <th>Author ID</th>
+                <th>Tên tác giả</th>
+                <th>Liên kết PERSON</th>
+                <th>Số tác phẩm</th>
+                <th>Các Resource tương ứng</th>
+                <th>Tra cứu</th>
               </tr>
             </thead>
-            <tbody id="membersBody">
-              <tr><td colspan="8" class="empty-state">Đang tải danh sách độc giả...</td></tr>
+            <tbody id="authorsBody">
+              <tr><td colspan="6" class="empty-state">Đang tải danh sách tác giả...</td></tr>
             </tbody>
           </table>
         </div>

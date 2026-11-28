@@ -1,10 +1,15 @@
 package com.library.service;
 
+import com.library.exception.ResourceNotFoundException;
+import com.library.repository.AuthorRepository;
 import com.library.repository.GrantedLicenseRepository;
 import com.library.repository.ResourceRepository;
+import com.library.util.TransactionManager;
+import com.library.validation.DataValidator;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,22 +20,53 @@ public class ResourceService {
 
     private ResourceRepository resourceRepository;
     private GrantedLicenseRepository grantedLicenseRepository;
+    private AuthorRepository authorRepository;
 
     public ResourceService() {
-        this(new ResourceRepository(), new GrantedLicenseRepository());
+        this(new ResourceRepository(), new GrantedLicenseRepository(), new AuthorRepository());
     }
 
     public ResourceService(ResourceRepository resourceRepository) {
-        this(resourceRepository, new GrantedLicenseRepository());
+        this(resourceRepository, new GrantedLicenseRepository(), new AuthorRepository());
     }
 
     public ResourceService(ResourceRepository resourceRepository, GrantedLicenseRepository grantedLicenseRepository) {
+        this(resourceRepository, grantedLicenseRepository, new AuthorRepository());
+    }
+
+    public ResourceService(ResourceRepository resourceRepository,
+                           GrantedLicenseRepository grantedLicenseRepository,
+                           AuthorRepository authorRepository) {
         this.resourceRepository = resourceRepository;
         this.grantedLicenseRepository = grantedLicenseRepository;
+        this.authorRepository = authorRepository;
     }
 
     public List<Map<String, Object>> getAllResourcesDetailed() {
         return resourceRepository.findAllResourcesDetailed();
+    }
+
+    /**
+     * Creates a RESOURCE together with its single AUTHOR_OF row inside one transaction.
+     */
+    public Map<String, Object> createResourceWithAuthor(String title, String topic, boolean isPublic, int authorId) {
+        DataValidator.validateNonEmptyString(title, "Tiêu đề tài nguyên");
+        DataValidator.validatePositiveId(authorId, "Author ID");
+        if (authorRepository.findById(authorId) == null) {
+            throw new ResourceNotFoundException("Tác giả (AUTHOR)", authorId);
+        }
+
+        return TransactionManager.executeInTransaction(conn -> {
+            int resourceId = resourceRepository.insertResource(conn, title.trim(), topic, isPublic);
+            resourceRepository.insertAuthorOf(conn, resourceId, authorId);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("resourceId", resourceId);
+            result.put("title", title.trim());
+            result.put("topic", topic);
+            result.put("isPublic", isPublic);
+            result.put("authorId", authorId);
+            return result;
+        });
     }
 
     /**

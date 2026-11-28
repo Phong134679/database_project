@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,31 @@ import java.util.Map;
  * Repository class handling data queries for general RESOURCE catalog via direct JDBC.
  */
 public class ResourceRepository {
+
+    public int insertResource(Connection conn, String title, String topic, boolean isPublic) throws SQLException {
+        String sql = "INSERT INTO RESOURCE (title, topic, is_public) VALUES (?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, title);
+            ps.setString(2, topic);
+            ps.setBoolean(3, isPublic);
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                if (rs.next()) {
+                    return rs.getInt(1);
+                }
+            }
+        }
+        throw new SQLException("Không lấy được resource_id sau khi tạo RESOURCE.");
+    }
+
+    public void insertAuthorOf(Connection conn, int resourceId, int authorId) throws SQLException {
+        String sql = "INSERT INTO AUTHOR_OF (resource_id, author_id) VALUES (?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, resourceId);
+            ps.setInt(2, authorId);
+            ps.executeUpdate();
+        }
+    }
 
     public Resource findById(int resourceId) {
         String sql = "SELECT resource_id, title, topic, is_public FROM RESOURCE WHERE resource_id = ?";
@@ -56,7 +82,10 @@ public class ResourceRepository {
     }
 
     public boolean isAuthorOfResource(Connection conn, int personId, int resourceId) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM AUTHOR_OF WHERE person_id = ? AND resource_id = ?";
+        String sql = "SELECT COUNT(*) " +
+                     "FROM AUTHOR a " +
+                     "INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id " +
+                     "WHERE a.person_id = ? AND ao.resource_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, personId);
             ps.setInt(2, resourceId);
@@ -89,6 +118,7 @@ public class ResourceRepository {
     public List<Map<String, Object>> findAllResourcesDetailed() {
         List<Map<String, Object>> list = new ArrayList<>();
         String sql = "SELECT r.resource_id, r.title, r.topic, r.is_public, " +
+                     "       ao.author_id, a.author_name, a.person_id AS author_person_id, " +
                      "       COALESCE(rl_agg.required_license_count, 0) AS required_license_count, " +
                      "       pb.shelf_location, " +
                      "       COALESCE(bc_agg.total_copies, 0) AS total_copies, " +
@@ -97,6 +127,8 @@ public class ResourceRepository {
                      "       (pb.resource_id IS NOT NULL) AS is_physical_book, " +
                      "       (dj.resource_id IS NOT NULL) AS is_digital_journal " +
                      "FROM RESOURCE r " +
+                     "LEFT JOIN AUTHOR_OF ao ON ao.resource_id = r.resource_id " +
+                     "LEFT JOIN AUTHOR a ON a.author_id = ao.author_id " +
                      "LEFT JOIN PHYSICAL_BOOK pb ON pb.resource_id = r.resource_id " +
                      "LEFT JOIN DIGITAL_JOURNAL dj ON dj.resource_id = r.resource_id " +
                      "LEFT JOIN ( " +
@@ -137,6 +169,11 @@ public class ResourceRepository {
                 map.put("isDigitalJournal", isDigitalJournal);
                 map.put("resourceType", type);
                 map.put("isPublic", rs.getBoolean("is_public"));
+                int authorId = rs.getInt("author_id");
+                map.put("authorId", rs.wasNull() ? null : authorId);
+                map.put("authorName", rs.getString("author_name"));
+                int authorPersonId = rs.getInt("author_person_id");
+                map.put("authorPersonId", rs.wasNull() ? null : authorPersonId);
                 map.put("requiredLicenseCount", rs.getInt("required_license_count"));
 
                 if (isPhysicalBook) {

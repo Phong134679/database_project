@@ -13,6 +13,7 @@ USE library_db;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS ACCESS_LOG;
 DROP TABLE IF EXISTS AUTHOR_OF;
+DROP TABLE IF EXISTS AUTHOR;
 DROP TABLE IF EXISTS RESOURCE_LICENSE;
 DROP TABLE IF EXISTS GRANTED_LICENSE;
 DROP TABLE IF EXISTS LICENSE_PACKAGE;
@@ -137,21 +138,33 @@ CREATE TABLE RESOURCE_LICENSE (
 ) ENGINE = InnoDB;
 
 -- =============================================================================
--- 4. AUTHORSHIP: any PERSON can be an author; no EXTERNAL_AUTHOR subtype.
+-- 4. AUTHOR AND AUTHORSHIP
+-- AUTHOR stores independent author identity; person_id is nullable and UNIQUE
+-- when verified/linked to an existing PERSON.
+-- AUTHOR_OF uses resource_id as PK to enforce at most one author per resource.
 -- =============================================================================
-CREATE TABLE AUTHOR_OF (
-    person_id INT NOT NULL,
-    resource_id INT NOT NULL,
-    PRIMARY KEY (person_id, resource_id),
-    CONSTRAINT fk_author_of_person
+CREATE TABLE AUTHOR (
+    author_id INT AUTO_INCREMENT PRIMARY KEY,
+    author_name VARCHAR(150) NOT NULL,
+    person_id INT NULL UNIQUE COMMENT 'Nullable FK to PERSON; NULL means unlinked author',
+    CONSTRAINT fk_author_person
         FOREIGN KEY (person_id) REFERENCES PERSON(person_id)
-        ON DELETE CASCADE
-        ON UPDATE CASCADE,
+        ON DELETE SET NULL
+        ON UPDATE CASCADE
+) ENGINE = InnoDB;
+
+CREATE TABLE AUTHOR_OF (
+    resource_id INT PRIMARY KEY,
+    author_id INT NOT NULL,
     CONSTRAINT fk_author_of_resource
         FOREIGN KEY (resource_id) REFERENCES RESOURCE(resource_id)
         ON DELETE CASCADE
         ON UPDATE CASCADE,
-    INDEX idx_author_of_resource (resource_id)
+    CONSTRAINT fk_author_of_author
+        FOREIGN KEY (author_id) REFERENCES AUTHOR(author_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+    INDEX idx_author_of_author (author_id)
 ) ENGINE = InnoDB;
 
 -- =============================================================================

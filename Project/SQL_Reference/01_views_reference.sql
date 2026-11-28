@@ -19,7 +19,12 @@ SELECT
     um.member_id,
     (um.member_id IS NOT NULL) AS is_member,
     CASE
-        WHEN EXISTS (SELECT 1 FROM AUTHOR_OF ao WHERE ao.person_id = p.person_id)
+        WHEN EXISTS (
+            SELECT 1
+            FROM AUTHOR a
+            INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id
+            WHERE a.person_id = p.person_id
+        )
         THEN TRUE ELSE FALSE
     END AS is_author,
     um.member_type,

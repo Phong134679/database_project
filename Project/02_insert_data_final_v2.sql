@@ -23,7 +23,9 @@ INSERT INTO PERSON (person_id, name, email, phone) VALUES
     (7,  'Phạm Thu Hà',          'ha.pham@university.edu.vn',    '0917000007'),
     (8,  'Nguyễn Quốc Huy',      'huy.nguyen@university.edu.vn', '0918000008'),
     (9,  'Dr. Maria Garcia',     'maria.garcia@example.org',     '0909000009'),
-    (10, 'Võ Thanh Lan',         'lan.vo@example.com',           '0910000010');
+    (10, 'Võ Thanh Lan',         'lan.vo@example.com',           '0910000010'),
+    (11, 'PGS. TS. Đỗ Minh Tuấn','tuan.do@university.edu.vn',    '0911000011'),
+    (12, 'Nguyễn Ngọc Mai',      'mai.nguyen@university.edu.vn', '0912000012');
 
 -- =============================================================================
 -- 2. UNIVERSITY_MEMBER
@@ -36,7 +38,9 @@ VALUES
     ('GV2026002', 2, 'FACULTY', 'Toán - Tin ứng dụng', 'Phó Giáo Sư'),
     ('GV2026006', 6, 'FACULTY', 'Hệ thống Thông tin', 'Thạc sĩ - Giảng viên chính'),
     ('SV2026007', 7, 'STUDENT', 'Khoa học Máy tính', 'Trợ giảng'),
-    ('SV2026008', 8, 'STUDENT', 'Hệ thống Thông tin', NULL);
+    ('SV2026008', 8, 'STUDENT', 'Hệ thống Thông tin', NULL),
+    ('GV2026011', 11, 'FACULTY', 'Trí tuệ Nhân tạo', 'Phó Giáo Sư'),
+    ('SV2026012', 12, 'STUDENT', 'Khoa học Dữ liệu', NULL);
 
 -- =============================================================================
 -- 3. RESOURCE
@@ -52,7 +56,11 @@ INSERT INTO RESOURCE (resource_id, title, topic, is_public) VALUES
     (7,  'Giáo trình Cơ sở Dữ liệu Nâng cao và Hệ phân tán', 'Computer Science', TRUE),
     (8,  'Designing Data-Intensive Applications', 'Database Systems', FALSE),
     (9,  'Practical Machine Learning Systems', 'Machine Learning', FALSE),
-    (10, 'Open Research Data: Principles and Practice', 'Open Science', TRUE);
+    (10, 'Open Research Data: Principles and Practice', 'Open Science', TRUE),
+    (11, 'Nguyên lý Hệ điều hành Hiện đại', 'Computer Science', TRUE),
+    (12, 'Phân tích Dữ liệu Lớn với Apache Spark', 'Data Science', FALSE),
+    (13, 'Thực hành Khai phá Dữ liệu và Học sâu', 'Machine Learning', TRUE),
+    (14, 'Kiến trúc Hệ thống Phân tán Quy mô lớn', 'Distributed Systems', FALSE);
 
 -- =============================================================================
 -- 4. RESOURCE SUBTYPES
@@ -61,7 +69,8 @@ INSERT INTO PHYSICAL_BOOK (resource_id, shelf_location) VALUES
     (1, 'Kệ A1-03-05'),
     (2, 'Kệ B2-12-01'),
     (7, 'Kệ C1-05-02'),
-    (8, 'Kệ A2-08-04');
+    (8, 'Kệ A2-08-04'),
+    (11, 'Kệ B1-02-07');
 
 INSERT INTO DIGITAL_JOURNAL (resource_id, url, file_size, format) VALUES
     (3,  'https://dl.library.edu/journals/deep-learning-2025.pdf',          4096, 'PDF'),
@@ -70,7 +79,10 @@ INSERT INTO DIGITAL_JOURNAL (resource_id, url, file_size, format) VALUES
     (6,  'https://dl.library.edu/journals/cloud-db-scaling-2025.pdf',       3584, 'PDF'),
     (7,  'https://dl.library.edu/journals/csdl-nang-cao-he-phan-tan.pdf',   4608, 'PDF'),
     (9,  'https://dl.library.edu/journals/practical-ml-systems.pdf',        6144, 'PDF'),
-    (10, 'https://dl.library.edu/journals/open-research-data.pdf',          3072, 'PDF');
+    (10, 'https://dl.library.edu/journals/open-research-data.pdf',          3072, 'PDF'),
+    (12, 'https://dl.library.edu/journals/apache-spark-big-data.pdf',       5120, 'PDF'),
+    (13, 'https://dl.library.edu/journals/data-mining-deep-learning.pdf',   3840, 'PDF'),
+    (14, 'https://dl.library.edu/journals/large-scale-distributed-sys.pdf', 4224, 'PDF');
 
 -- =============================================================================
 -- 5. BOOK_COPY
@@ -87,7 +99,9 @@ INSERT INTO BOOK_COPY (copy_id, resource_id, availability_status) VALUES
     ('7_2', 7, 'Available'),
     ('8_1', 8, 'Borrowed'),
     ('8_2', 8, 'Available'),
-    ('8_3', 8, 'Available');
+    ('8_3', 8, 'Available'),
+    ('11_1', 11, 'Available'),
+    ('11_2', 11, 'Available');
 
 -- =============================================================================
 -- 6. LICENSE_PACKAGE / RESOURCE_LICENSE
@@ -107,7 +121,9 @@ INSERT INTO RESOURCE_LICENSE (resource_id, license_id) VALUES
     (5, 2),
     (8, 3),
     (9, 1),
-    (9, 3);
+    (9, 3),
+    (12, 1),
+    (14, 2);
 
 -- =============================================================================
 -- 7. GRANTED_LICENSE
@@ -123,22 +139,41 @@ INSERT INTO GRANTED_LICENSE (grant_id, person_id, license_id) VALUES
     (8, 8, 3); -- Huy: Springer
 
 -- =============================================================================
--- 8. AUTHOR_OF
--- Any PERSON may be an author; no EXTERNAL_AUTHOR entity is required.
+-- 8. AUTHOR & AUTHOR_OF
+-- AUTHOR has independent author_id (101..109) and explicit verified person_id
+-- mapping. AUTHOR_OF enforces at most 1 author per resource (PK = resource_id).
 -- Person 1 authored private physical book #2 and therefore bypasses its license.
 -- =============================================================================
-INSERT INTO AUTHOR_OF (person_id, resource_id) VALUES
-    (3, 3),
-    (2, 1),
-    (5, 5),
-    (6, 6),
-    (6, 7),
-    (7, 8),
-    (9, 9),
-    (2, 9),
-    (10, 10),
-    (1, 2),
-    (8, 3);
+INSERT INTO AUTHOR (author_id, author_name, person_id) VALUES
+    (101, 'Nguyễn Văn An',                             1),
+    (102, 'TS. Trần Thị Bình',                         2),
+    (103, 'Prof. John Doe',                            3),
+    (104, 'Dr. Robert Martin',                         5),
+    (105, 'ThS. Hoàng Minh Đức',                       6),
+    (106, 'Phạm Thu Hà',                               7),
+    (107, 'Nguyễn Quốc Huy',                           8),
+    (108, 'Dr. Maria Garcia',                          9),
+    (109, 'Võ Thanh Lan',                              10),
+    (110, 'PGS. TS. Đỗ Minh Tuấn',                     11), -- FACULTY (GV2026011) & AUTHOR
+    (111, 'Nguyễn Ngọc Mai',                           12), -- STUDENT (SV2026012) & AUTHOR
+    (112, 'TS. Lê Hoàng Nam (Tác giả ngoài hệ thống)', NULL); -- Unlinked AUTHOR (person_id IS NULL)
+
+-- Every resource (1..14) has exactly one author:
+INSERT INTO AUTHOR_OF (resource_id, author_id) VALUES
+    (1,  102), -- TS. Trần Thị Bình (FACULTY)
+    (2,  101), -- Nguyễn Văn An (STUDENT, used by Borrow #7 license bypass)
+    (3,  107), -- Nguyễn Quốc Huy (STUDENT)
+    (4,  103), -- Prof. John Doe (External PERSON)
+    (5,  104), -- Dr. Robert Martin (External PERSON)
+    (6,  105), -- ThS. Hoàng Minh Đức (FACULTY)
+    (7,  105), -- ThS. Hoàng Minh Đức (FACULTY)
+    (8,  106), -- Phạm Thu Hà (STUDENT)
+    (9,  108), -- Dr. Maria Garcia (External PERSON)
+    (10, 109), -- Võ Thanh Lan (External PERSON)
+    (11, 110), -- PGS. TS. Đỗ Minh Tuấn (FACULTY)
+    (12, 110), -- PGS. TS. Đỗ Minh Tuấn (FACULTY)
+    (13, 111), -- Nguyễn Ngọc Mai (STUDENT)
+    (14, 112); -- TS. Lê Hoàng Nam (Unlinked AUTHOR, person_id = NULL)
 
 -- =============================================================================
 -- 9. BORROW

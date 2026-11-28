@@ -11,6 +11,7 @@ const state = {
   resources: [],
   copies: [],
   members: [],
+  authors: [],
   borrows: [],
   fines: [],
   accessLogs: [],
@@ -62,7 +63,7 @@ function switchTab(tabId, clickedBtn) {
   else if (tabId === 'tab-borrow') { loadMembers(); loadCopies(); loadBorrows(); }
   else if (tabId === 'tab-fines') loadFines();
   else if (tabId === 'tab-digital') { loadMembers(); loadResources(); loadAccessLogs(); loadLicenses(); loadGrantedLicenses(); }
-  else if (tabId === 'tab-members') loadMembers();
+  else if (tabId === 'tab-authors') loadAuthors();
 }
 
 // Check Backend Health
@@ -595,19 +596,165 @@ function renderAccessLogs(list) {
 }
 
 // =============================================================================
-// TAB 5: MEMBERS
+// DROPDOWN DATA: MEMBERS / PERSONS (Used by Tab 2 Borrow & Tab 4 Digital Journal)
 // =============================================================================
 async function loadMembers() {
   const tbody = document.getElementById('membersBody');
-  tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Đang tải danh sách độc giả...</td></tr>';
+  if (tbody) {
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Đang tải danh sách độc giả...</td></tr>';
+  }
   try {
     const res = await fetch(`${API_BASE}/api/members`);
     if (!res.ok) throw new Error("HTTP " + res.status);
     state.members = await res.json();
-    renderMembers(state.members);
+    if (tbody) {
+      renderMembers(state.members);
+    }
     populateMemberDropdowns();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color: var(--danger);">Lỗi tải độc giả: ${err.message}</td></tr>`;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state" style="color: var(--danger);">Lỗi tải độc giả: ${err.message}</td></tr>`;
+    }
+  }
+}
+
+// =============================================================================
+// TAB 5: AUTHORS & AUTHORED RESOURCES
+// =============================================================================
+async function loadAuthors() {
+  const tbody = document.getElementById('authorsBody');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Đang tải danh sách tác giả...</td></tr>';
+  try {
+    const res = await fetch(`${API_BASE}/api/authors`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    state.authors = await res.json();
+    renderAuthors(state.authors);
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state" style="color: var(--danger);">Lỗi tải tác giả: ${err.message}</td></tr>`;
+  }
+}
+
+function renderAuthors(list) {
+  const tbody = document.getElementById('authorsBody');
+  if (!tbody) return;
+  if (!list || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Chưa có tác giả nào trong cơ sở dữ liệu.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(a => {
+    const personInfo = a.personId != null
+      ? `<span class="badge badge-success">Person #${a.personId}</span><br><strong>${a.personName || '-'}</strong>${a.personEmail ? `<br><small style="color: var(--text-muted);">${a.personEmail}</small>` : ''}`
+      : '<span class="badge badge-secondary">Chưa liên kết (NULL)</span>';
+
+    const resources = Array.isArray(a.resources) ? a.resources : [];
+    const resourceListHtml = resources.length > 0
+      ? `<ul style="margin: 0; padding-left: 18px;">${resources.map(r => `<li><strong>#${r.resourceId}</strong>: ${r.title} <span class="badge badge-info">${r.resourceType}</span></li>`).join('')}</ul>`
+      : '<span style="color: var(--text-muted);">Chưa có resource nào</span>';
+
+    return `
+      <tr>
+        <td><strong>#${a.authorId}</strong></td>
+        <td><strong>${a.authorName}</strong></td>
+        <td>${personInfo}</td>
+        <td><strong>${a.resourceCount || 0}</strong></td>
+        <td>${resourceListHtml}</td>
+        <td>
+          <button class="btn btn-primary btn-sm" onclick="lookupAuthorResources(${a.authorId})">Tra cứu</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function handleAuthorLookup(event) {
+  event.preventDefault();
+  const input = document.getElementById('authorLookupInput');
+  const authorId = parseInt(input.value, 10);
+  if (!authorId || authorId <= 0) {
+    showAlert('danger', 'Vui lòng nhập author_id là số nguyên dương.');
+    return;
+  }
+  await lookupAuthorResources(authorId);
+}
+
+async function lookupAuthorResources(authorId) {
+  const input = document.getElementById('authorLookupInput');
+  if (input) input.value = authorId;
+  const box = document.getElementById('authorLookupResult');
+  const btn = document.getElementById('btnAuthorLookup');
+  if (!box) return;
+
+  box.style.display = 'block';
+  box.innerHTML = '<div class="alert alert-info">Đang truy vấn tài nguyên theo author_id...</div>';
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch(`${API_BASE}/api/authors/${authorId}/resources`);
+    const data = await res.json();
+    if (!res.ok) {
+      box.innerHTML = `
+        <div class="alert alert-danger">
+          <strong>Không tìm thấy hoặc có lỗi [${data.errorCode || res.status}]:</strong> ${data.message || 'Lỗi truy vấn'}
+        </div>
+      `;
+      return;
+    }
+
+    const personText = data.personId != null
+      ? `Liên kết <strong>Person #${data.personId}</strong> (${data.personName || '-'})`
+      : 'Chưa liên kết PERSON (<code>person_id = NULL</code>)';
+
+    const resources = Array.isArray(data.resources) ? data.resources : [];
+    const rowsHtml = resources.length > 0
+      ? resources.map(r => `
+          <tr>
+            <td><strong>#${r.resourceId}</strong></td>
+            <td><strong>${r.title}</strong></td>
+            <td><span class="badge badge-info">${r.resourceType}</span></td>
+            <td>${r.topic || '-'}</td>
+            <td>${r.isPublic ? '<span class="badge badge-success">Public</span>' : '<span class="badge badge-secondary">Private</span>'}</td>
+          </tr>
+        `).join('')
+      : '<tr><td colspan="5" class="empty-state">Tác giả này chưa có resource nào trong AUTHOR_OF.</td></tr>';
+
+    box.innerHTML = `
+      <div class="alert alert-success" style="margin-bottom: 12px;">
+        <div>
+          <strong>Tác giả #${data.authorId}: ${data.authorName}</strong> — ${personText}
+          <br><small>Tổng số tài nguyên tìm thấy qua <code>AUTHOR_OF.author_id</code>: <strong>${data.resourceCount || 0}</strong></small>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table>
+          <thead>
+            <tr>
+              <th>Resource ID</th>
+              <th>Tiêu đề</th>
+              <th>Loại</th>
+              <th>Chủ đề</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    box.innerHTML = `<div class="alert alert-danger">Lỗi mạng khi tra cứu: ${err.message}</div>`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function clearAuthorLookup() {
+  const input = document.getElementById('authorLookupInput');
+  const box = document.getElementById('authorLookupResult');
+  if (input) input.value = '';
+  if (box) {
+    box.style.display = 'none';
+    box.innerHTML = '';
   }
 }
 
@@ -808,6 +955,7 @@ function initApp() {
   checkHealth();
   loadResources();
   loadMembers();
+  loadAuthors();
   loadCopies();
   loadBorrows();
   loadFines();

@@ -89,8 +89,11 @@ public class PersonRepository {
                      "       COALESCE(bs.active_borrow_count, 0) AS active_borrow_count, " +
                      "       COALESCE(bs.overdue_borrow_count, 0) AS overdue_borrow_count, " +
                      "       COALESCE(fs.unpaid_fine_count, 0) AS unpaid_fine_count, " +
-                     "       CASE WHEN EXISTS (SELECT 1 FROM AUTHOR_OF ao WHERE ao.person_id = p.person_id) " +
-                     "            THEN TRUE ELSE FALSE END AS is_author " +
+                     "       CASE WHEN EXISTS ( " +
+                     "            SELECT 1 FROM AUTHOR a " +
+                     "            INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id " +
+                     "            WHERE a.person_id = p.person_id " +
+                     "       ) THEN TRUE ELSE FALSE END AS is_author " +
                      "FROM PERSON p " +
                      "LEFT JOIN UNIVERSITY_MEMBER um ON um.person_id = p.person_id " +
                      "LEFT JOIN ( " +

@@ -137,9 +137,10 @@ BEGIN
         END IF;
 
         SELECT COUNT(*) INTO v_is_author
-        FROM AUTHOR_OF
-        WHERE person_id = v_person_id
-          AND resource_id = v_resource_id;
+        FROM AUTHOR a
+        INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id
+        WHERE a.person_id = v_person_id
+          AND ao.resource_id = v_resource_id;
 
         IF v_is_public = FALSE AND v_is_author = 0 THEN
             SELECT COUNT(*) INTO v_required_count
@@ -399,9 +400,10 @@ BEGIN
                 SET p_reason = 'PERSON ID không tồn tại.';
             ELSE
                 SELECT COUNT(*) INTO v_is_author
-                FROM AUTHOR_OF
-                WHERE person_id = p_person_id
-                  AND resource_id = p_resource_id;
+                FROM AUTHOR a
+                INNER JOIN AUTHOR_OF ao ON ao.author_id = a.author_id
+                WHERE a.person_id = p_person_id
+                  AND ao.resource_id = p_resource_id;
 
                 IF v_is_author > 0 THEN
                     SET p_allowed = TRUE;

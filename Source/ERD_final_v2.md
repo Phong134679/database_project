@@ -8,8 +8,9 @@ erDiagram
     BORROW ||--o{ FINE : "may incur"
     FINE ||--o{ PAYMENT_TRANSACTION : "has payments"
 
-    PERSON ||--o{ AUTHOR_OF : "authors"
-    RESOURCE ||--o{ AUTHOR_OF : "has authors"
+    PERSON |o--o| AUTHOR : "linked to"
+    AUTHOR ||--o{ AUTHOR_OF : "authors"
+    RESOURCE ||--|| AUTHOR_OF : "has exactly one author (business rule)"
 
     RESOURCE ||--o| PHYSICAL_BOOK : "physical subtype"
     RESOURCE ||--o| DIGITAL_JOURNAL : "digital subtype"
@@ -62,9 +63,15 @@ erDiagram
         enum availability_status
     }
 
+    AUTHOR {
+        int author_id PK
+        varchar author_name
+        int person_id FK, UK "nullable; NULL means unlinked"
+    }
+
     AUTHOR_OF {
-        int person_id PK, FK
         int resource_id PK, FK
+        int author_id FK
     }
 
     LICENSE_PACKAGE {
@@ -119,7 +126,8 @@ erDiagram
 - `UNIVERSITY_MEMBER.member_id` is the independent member key. `BORROW.member_id` references it; it is not a `person_id`.
 - Every University Member has exactly one `person_id`; `person_id` is unique in `UNIVERSITY_MEMBER` and is used to test `AUTHOR_OF`.
 - `STUDENT` requires `major`; `FACULTY` requires `academic_rank`. The other attribute may also be populated.
-- Any `PERSON` can be an author through `AUTHOR_OF`. There is no `EXTERNAL_AUTHOR` table or `PERSON.person_type` discriminator.
+- `AUTHOR` stores author identity independently from `PERSON` using `author_id` as PK. `AUTHOR.person_id` is a nullable `UNIQUE` FK to `PERSON.person_id` (`ON DELETE SET NULL`): `NULL` means unlinked, non-NULL means linked to a verified `PERSON`.
+- `AUTHOR_OF` uses `resource_id` as PK and `author_id` as FK to `AUTHOR.author_id`, enforcing at most one author per resource. By business rule, every `RESOURCE` must have one author created in the same transaction; foreign keys alone do not guarantee that every `RESOURCE` has an `AUTHOR_OF` row.
 - Resource kind is represented by the subtype table (`PHYSICAL_BOOK` or `DIGITAL_JOURNAL`), not a `RESOURCE.resource_type` column.
 - Multiple `FINE` rows may exist for one `BORROW`: a new late penalty is added to an unpaid fine; if prior fines are settled, a new fine row preserves the settlement history.
 - `ACCESS_LOG.person_id` is nullable and references `PERSON.person_id`; it is populated when a valid ID was supplied and NULL for anonymous Guest. `journal_resource_id` is mandatory and references `DIGITAL_JOURNAL.resource_id`. `ip_address` is generated randomly by `sp_access_digital_journal` for each successful Access; it is synthetic and is not the client real IP. Only successful accesses are logged; access time and allow/deny status are not stored.

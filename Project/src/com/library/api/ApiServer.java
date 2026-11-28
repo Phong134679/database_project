@@ -6,6 +6,7 @@ import com.library.model.DigitalJournal;
 import com.library.model.Fine;
 import com.library.model.PaymentTransaction;
 import com.library.repository.*;
+import com.library.service.AuthorService;
 import com.library.service.BorrowService;
 import com.library.service.DigitalJournalService;
 import com.library.service.FineService;
@@ -48,6 +49,7 @@ public class ApiServer {
     private final BorrowService borrowService;
     private final FineService fineService;
     private final DigitalJournalService journalService;
+    private final AuthorService authorService;
 
     public ApiServer(int port) {
         this.port = port;
@@ -63,13 +65,15 @@ public class ApiServer {
         LicensePackageRepository licenseRepo = new LicensePackageRepository();
         GrantedLicenseRepository grantedLicenseRepo = new GrantedLicenseRepository();
         AccessLogRepository accessLogRepo = new AccessLogRepository();
+        AuthorRepository authorRepo = new AuthorRepository();
 
         // Services
-        this.resourceService = new ResourceService(resourceRepo, grantedLicenseRepo);
+        this.resourceService = new ResourceService(resourceRepo, grantedLicenseRepo, authorRepo);
         this.memberService = new MemberService(personRepo, memberRepo, borrowRepo, fineRepo);
         this.borrowService = new BorrowService(borrowRepo, fineRepo, memberRepo, resourceRepo, grantedLicenseRepo, memberService, resourceService);
         this.fineService = new FineService(fineRepo, paymentRepo);
         this.journalService = new DigitalJournalService(journalRepo, licenseRepo, grantedLicenseRepo, accessLogRepo, personRepo, resourceRepo, resourceService);
+        this.authorService = new AuthorService(authorRepo);
     }
 
     public void start() throws IOException {
@@ -86,6 +90,7 @@ public class ApiServer {
         server.createContext("/api/access-logs", new AccessLogHandler());
         server.createContext("/api/licenses", new LicensePackageHandler());
         server.createContext("/api/granted-licenses", new GrantedLicenseHandler());
+        server.createContext("/api/authors", new AuthorHandler());
 
         // Static Web UI Handler (fallback root context)
         server.createContext("/", new StaticWebHandler());
@@ -638,6 +643,65 @@ public class ApiServer {
                     }
                     return;
                 }
+            }
+
+            HttpUtils.sendError(exchange, 404, "NOT_FOUND", "Endpoint not found: " + path);
+        }
+    }
+
+    // =========================================================================
+    // 8d. Authors Handler:
+    //     GET /api/authors
+    //     GET /api/authors/{authorId}/resources
+    // =========================================================================
+    private class AuthorHandler implements HttpHandler {
+        private final Pattern resourcesPattern = Pattern.compile("^/api/authors/(\\d+)/resources/?$");
+        private final Pattern detailPattern = Pattern.compile("^/api/authors/(\\d+)/?$");
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                HttpUtils.enableCors(exchange);
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+
+            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+                HttpUtils.sendError(exchange, 405, "METHOD_NOT_ALLOWED", "Method not allowed.");
+                return;
+            }
+
+            String path = exchange.getRequestURI().getPath();
+
+            Matcher resourcesMatcher = resourcesPattern.matcher(path);
+            if (resourcesMatcher.matches()) {
+                int authorId = Integer.parseInt(resourcesMatcher.group(1));
+                try {
+                    HttpUtils.sendJson(exchange, 200, authorService.getAuthorWithResources(authorId));
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
+                return;
+            }
+
+            Matcher detailMatcher = detailPattern.matcher(path);
+            if (detailMatcher.matches()) {
+                int authorId = Integer.parseInt(detailMatcher.group(1));
+                try {
+                    HttpUtils.sendJson(exchange, 200, authorService.getAuthorWithResources(authorId));
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
+                return;
+            }
+
+            if ("/api/authors".equals(path) || "/api/authors/".equals(path)) {
+                try {
+                    HttpUtils.sendJson(exchange, 200, authorService.getAllAuthorsWithResources());
+                } catch (Exception e) {
+                    HttpUtils.handleException(exchange, e);
+                }
+                return;
             }
 
             HttpUtils.sendError(exchange, 404, "NOT_FOUND", "Endpoint not found: " + path);
