@@ -18,8 +18,8 @@ Hệ thống Quản lý Thư viện Số và Kho Lưu trữ Mở — ứng dụn
   - **Thẩm định chỉ đọc (Tab 4)**: Kiểm tra độc lập khả năng mượn bản in (`canBorrow`) và đọc bản số (`canReadDigital`) trên `RESOURCE` chung mà không ghi `ACCESS_LOG` hay thay đổi License.
   - **Đọc trực tuyến (Tab 4)**: Chỉ khả dụng khi tài nguyên có `DIGITAL_JOURNAL` và đủ điều kiện đọc số; backend kiểm tra lại quyền trước khi ghi `ACCESS_LOG` và trả URL đọc.
   - **Guest** (không định danh): Chỉ đọc được tài liệu số công khai (`is_public = TRUE`).
-  - **Người dùng định danh (`PERSON`)**: Được truy cập nếu là tác giả (tra cứu qua `PERSON.person_id → AUTHOR.person_id → AUTHOR.author_id → AUTHOR_OF.resource_id`) hoặc sở hữu đầy đủ các gói bản quyền bắt buộc (`GRANTED_LICENSE`).
-  - **Tác giả & Tác phẩm (Tab 5 — `AUTHOR`, `AUTHOR_OF`)**: Hồ sơ tác giả tồn tại độc lập với `PERSON` (liên kết tùy chọn qua `AUTHOR.person_id` nullable `UNIQUE`), mỗi tài nguyên có tối đa một tác giả qua `AUTHOR_OF(resource_id PK, author_id FK)`. Hỗ trợ tra cứu tác phẩm theo `author_id`, hiển thị trạng thái `MEMBER` ở cột `USER`, và xác nhận/ghi đè liên kết `PERSON` – `RESOURCE`.
+  - **Người dùng định danh (`PERSON`)**: Được truy cập tài liệu số công khai (`is_public = TRUE`), nếu là tác giả (tra cứu qua `PERSON.person_id → AUTHOR.person_id → AUTHOR.author_id → AUTHOR_OF.resource_id`), hoặc sở hữu đầy đủ các gói bản quyền bắt buộc (`GRANTED_LICENSE`).
+  - **Tác giả & Tác phẩm (Tab 7 — `AUTHOR`, `AUTHOR_OF`)**: Hồ sơ tác giả tồn tại độc lập với `PERSON` (liên kết tùy chọn qua `AUTHOR.person_id` nullable `UNIQUE`), mỗi tài nguyên có tối đa một tác giả qua `AUTHOR_OF(resource_id PK, author_id FK)`. Hỗ trợ tra cứu tác phẩm theo `author_id`, hiển thị trạng thái `MEMBER` ở cột `USER`, và xác nhận/ghi đè liên kết `PERSON` – `RESOURCE`.
   - Hỗ trợ cấp và thu hồi quyền bản quyền thủ công cho từng `PERSON`.
 
 ---

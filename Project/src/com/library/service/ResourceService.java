@@ -147,6 +147,9 @@ public class ResourceService {
             } else if (isAuthor) {
                 canReadDigital = true;
                 digitalReason = "PERSON là tác giả của tài nguyên; được miễn kiểm tra License.";
+            } else if (isPublic) {
+                canReadDigital = true;
+                digitalReason = "PERSON được phép đọc tài liệu số công khai (is_public = TRUE).";
             } else if (!hasRequiredLicenses) {
                 digitalReason = "Tài liệu số không phải do PERSON này sáng tác và chưa khai báo License yêu cầu.";
             } else if (hasAllLicenses) {

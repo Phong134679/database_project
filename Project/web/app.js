@@ -62,8 +62,10 @@ function switchTab(tabId, clickedBtn) {
   if (tabId === 'tab-resources') loadResources();
   else if (tabId === 'tab-borrow') { loadMembers(); loadCopies(); loadBorrows(); }
   else if (tabId === 'tab-fines') loadFines();
-  else if (tabId === 'tab-digital') { loadMembers(); loadResources(); loadAccessLogs(); loadLicenses(); loadGrantedLicenses(); }
-  else if (tabId === 'tab-authors') loadAuthors();
+  else if (tabId === 'tab-eligibility') { loadMembers(); loadResources(); }
+  else if (tabId === 'tab-licenses') { loadMembers(); loadLicenses(); loadGrantedLicenses(); }
+  else if (tabId === 'tab-digital') loadAccessLogs();
+  else if (tabId === 'tab-authors') { loadMembers(); loadAuthors(); }
 }
 
 // Check Backend Health
@@ -1227,17 +1229,9 @@ function initApp() {
   const accessDateInput = document.getElementById('accessDateInput');
   if (accessDateInput) accessDateInput.value = today;
 
-  // Run initial checks & loads
+  // Load only the active tab at startup; other tabs fetch data when opened.
   checkHealth();
   loadResources();
-  loadMembers();
-  loadAuthors();
-  loadCopies();
-  loadBorrows();
-  loadFines();
-  loadAccessLogs();
-  loadLicenses();
-  loadGrantedLicenses();
 }
 
 if (document.readyState === 'loading') {

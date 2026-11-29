@@ -118,6 +118,9 @@ public class DigitalJournalService {
                     if (isAuthor) {
                         allowed = true;
                         reason = "PERSON là tác giả của journal; bỏ qua kiểm tra License.";
+                    } else if (journal.isPublic()) {
+                        allowed = true;
+                        reason = "PERSON được phép truy cập journal công khai (is_public = TRUE).";
                     } else if (!resourceService.hasRequiredLicensesConfigured(conn, journalResourceId)) {
                         reason = "Journal không phải do PERSON này sáng tác và chưa khai báo License yêu cầu.";
                     } else if (resourceService.hasAllRequiredLicenses(conn, personId, journalResourceId)) {

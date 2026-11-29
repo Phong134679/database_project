@@ -408,6 +408,9 @@ BEGIN
                 IF v_is_author > 0 THEN
                     SET p_allowed = TRUE;
                     SET p_reason = 'PERSON là tác giả của journal; bỏ qua kiểm tra License.';
+                ELSEIF v_is_public = TRUE THEN
+                    SET p_allowed = TRUE;
+                    SET p_reason = 'PERSON được phép truy cập journal công khai (is_public = TRUE).';
                 ELSE
                     SELECT COUNT(*) INTO v_required_count
                     FROM RESOURCE_LICENSE

@@ -1,0 +1,174 @@
+Project library_db {
+  database_type: 'MySQL'
+  Note: 'DBML derived from Project/01_create_database_final_v2.sql in the supplied archive.'
+}
+
+Enum member_type {
+  STUDENT
+  FACULTY
+}
+
+Enum availability_status {
+  Available
+  Borrowed
+}
+
+Enum payment_status {
+  Unpaid
+  Completed
+}
+
+Table PERSON {
+  person_id int [pk, increment]
+  name varchar(150) [not null]
+  email varchar(100) [unique]
+  phone varchar(15)
+}
+
+Table UNIVERSITY_MEMBER {
+  member_id varchar(20) [pk]
+  person_id int [not null, unique]
+  member_type member_type [not null]
+  major varchar(100)
+  academic_rank varchar(50)
+
+  Note: 'CHECK in SQL: STUDENT requires major; FACULTY requires academic_rank.'
+}
+
+Table RESOURCE {
+  resource_id int [pk, increment]
+  title varchar(250) [not null]
+  topic varchar(100)
+  is_public boolean [not null, default: false]
+
+  Note: 'Resource kind is represented by PHYSICAL_BOOK or DIGITAL_JOURNAL. Enforcing exactly one subtype is a business rule outside these foreign keys.'
+}
+
+Table PHYSICAL_BOOK {
+  resource_id int [pk]
+  shelf_location varchar(50)
+}
+
+Table DIGITAL_JOURNAL {
+  resource_id int [pk]
+  url varchar(250)
+  file_size int [note: 'Application defines a consistent unit (KB or MB).']
+  format varchar(10)
+}
+
+Table BOOK_COPY {
+  copy_id varchar(30) [pk]
+  resource_id int [not null]
+  availability_status availability_status [not null, default: 'Available']
+
+  Indexes {
+    (resource_id, availability_status) [name: 'idx_book_copy_resource_status']
+  }
+}
+
+Table LICENSE_PACKAGE {
+  license_id int [pk, increment]
+  license_name varchar(150) [not null]
+  description text
+}
+
+Table GRANTED_LICENSE {
+  grant_id int [pk, increment]
+  person_id int [not null]
+  license_id int [not null]
+
+  Indexes {
+    (person_id, license_id) [unique, name: 'uq_granted_person_license']
+  }
+}
+
+Table RESOURCE_LICENSE {
+  resource_id int [not null]
+  license_id int [not null]
+
+  Indexes {
+    (resource_id, license_id) [pk]
+  }
+}
+
+Table AUTHOR {
+  author_id int [pk, increment]
+  author_name varchar(150) [not null]
+  person_id int [unique, note: 'Nullable; NULL means this author is not linked to a verified PERSON.']
+}
+
+Table AUTHOR_OF {
+  resource_id int [pk]
+  author_id int [not null]
+
+  Indexes {
+    (author_id) [name: 'idx_author_of_author']
+  }
+
+  Note: 'The primary key permits at most one author per resource. The business rule requires every RESOURCE to have one AUTHOR_OF row.'
+}
+
+Table BORROW {
+  borrow_id int [pk, increment]
+  member_id varchar(20) [not null]
+  copy_id varchar(30) [not null]
+  borrow_date date [not null]
+  due_date date [not null]
+  return_date date
+
+  Indexes {
+    (member_id, return_date) [name: 'idx_borrow_member_return']
+    (copy_id, return_date) [name: 'idx_borrow_copy_return']
+  }
+}
+
+Table FINE {
+  fine_id int [pk, increment]
+  borrow_id int [not null]
+  total_fine_amount decimal(10,2) [not null, default: 0.00]
+  payment_status payment_status [not null, default: 'Unpaid']
+
+  Indexes {
+    (borrow_id, payment_status) [name: 'idx_fine_borrow_status']
+  }
+}
+
+Table PAYMENT_TRANSACTION {
+  transaction_id int [pk, increment]
+  fine_id int [not null]
+  payment_date timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (fine_id, payment_date) [name: 'idx_payment_fine_date']
+  }
+}
+
+Table ACCESS_LOG {
+  log_id bigint [pk, increment]
+  person_id int [note: 'Nullable; NULL for an anonymous Guest.']
+  journal_resource_id int [not null]
+  ip_address varchar(45) [not null, note: 'Synthetic IP generated for each successful access; not the client real IP.']
+
+  Indexes {
+    (person_id) [name: 'idx_access_log_person']
+    (journal_resource_id) [name: 'idx_access_log_journal']
+  }
+}
+
+Ref: UNIVERSITY_MEMBER.person_id > PERSON.person_id [delete: restrict, update: cascade]
+Ref: PHYSICAL_BOOK.resource_id > RESOURCE.resource_id [delete: cascade, update: cascade]
+Ref: DIGITAL_JOURNAL.resource_id > RESOURCE.resource_id [delete: cascade, update: cascade]
+Ref: BOOK_COPY.resource_id > PHYSICAL_BOOK.resource_id [delete: restrict, update: cascade]
+Ref: GRANTED_LICENSE.person_id > PERSON.person_id [delete: cascade, update: cascade]
+Ref: GRANTED_LICENSE.license_id > LICENSE_PACKAGE.license_id [delete: cascade, update: cascade]
+Ref: RESOURCE_LICENSE.resource_id > RESOURCE.resource_id [delete: cascade, update: cascade]
+Ref: RESOURCE_LICENSE.license_id > LICENSE_PACKAGE.license_id [delete: cascade, update: cascade]
+Ref: AUTHOR.person_id > PERSON.person_id [delete: set null, update: cascade]
+Ref: AUTHOR_OF.resource_id > RESOURCE.resource_id [delete: cascade, update: cascade]
+Ref: AUTHOR_OF.author_id > AUTHOR.author_id [delete: restrict, update: cascade]
+Ref: BORROW.member_id > UNIVERSITY_MEMBER.member_id [delete: restrict, update: cascade]
+Ref: BORROW.copy_id > BOOK_COPY.copy_id [delete: restrict, update: cascade]
+Ref: FINE.borrow_id > BORROW.borrow_id [delete: cascade, update: cascade]
+Ref: PAYMENT_TRANSACTION.fine_id > FINE.fine_id [delete: cascade, update: cascade]
+Ref: ACCESS_LOG.person_id > PERSON.person_id [delete: restrict, update: cascade]
+Ref: ACCESS_LOG.journal_resource_id > DIGITAL_JOURNAL.resource_id [delete: restrict, update: cascade]

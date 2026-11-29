@@ -65,7 +65,7 @@ CREATE TABLE RESOURCE (
     title VARCHAR(250) NOT NULL,
     topic VARCHAR(100),
     is_public BOOLEAN NOT NULL DEFAULT FALSE
-        COMMENT 'Public flag; for anonymous journal Guest access TRUE allows access. Identified access follows Author/License rules.'
+        COMMENT 'Public flag; public digital journals allow Guest and identified PERSON access. Private digital journals require authorship or all required licenses. Public physical books still require membership, quota, and an available copy to borrow.'
 ) ENGINE = InnoDB;
 
 CREATE TABLE PHYSICAL_BOOK (

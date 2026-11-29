@@ -133,10 +133,10 @@ Một tài nguyên được phân loại từ sự hiện diện của các bả
 1. Giao diện lấy danh sách chung từ `/api/resources` (bao gồm `PHYSICAL_BOOK`, `DIGITAL_JOURNAL`, hoặc cả hai) và tùy chọn `personId` (để trống = Guest).
 2. Khi bấm **Thẩm định quyền**, frontend gọi `GET /api/resources/{resourceId}/eligibility?personId=...`. `ResourceService.evaluateEligibility()` chạy trên kết nối chỉ đọc (`conn.setReadOnly(true)`), đánh giá độc lập `canBorrow` (bản in) và `canReadDigital` (bản số), **không** ghi `ACCESS_LOG`, **không** sửa `BORROW`/`BOOK_COPY`/license.
 3. Nút **Đọc trực tuyến** chỉ hiển thị khi `isDigitalJournal = true` và `canReadDigital = true`. Khi người dùng bấm nút này, frontend gọi `POST /api/digital-resources/{resourceId}/read` (hoặc `/api/digital-journals/{resourceId}/access`).
-4. `DigitalJournalService` kiểm tra lại quyền trên server: Guest qua nếu `is_public = TRUE`; người có `personId` qua nếu là tác giả (`PERSON → AUTHOR → AUTHOR_OF`) hoặc có đủ toàn bộ license trong `RESOURCE_LICENSE`. Chỉ khi hợp lệ mới ghi `ACCESS_LOG` và trả `url`.
+4. `DigitalJournalService` kiểm tra lại quyền trên server: Guest và PERSON đã tồn tại đều được đọc nếu `is_public = TRUE`; với tài liệu private, PERSON qua nếu là tác giả (`PERSON → AUTHOR → AUTHOR_OF`) hoặc có đủ toàn bộ license trong `RESOURCE_LICENSE`. Chỉ khi hợp lệ mới ghi `ACCESS_LOG` và trả `url`.
 5. `GET /api/access-logs` liệt kê log; tên hiển thị là Guest hoặc tên PERSON.
 
-**Điểm cần hiểu đúng:** `is_public` được dùng cho nhánh Guest. Khi client gửi một `personId`, public flag không tự động miễn license cho người không phải tác giả; đây là hành vi được ghi trong comment schema. Giao diện gắn nhãn public là “Open Access”, nên có thể tạo kỳ vọng khác nếu người xem chọn một danh tính.
+**Quy tắc quyền:** `is_public = TRUE` cho phép cả Guest và PERSON đã tồn tại đọc tài liệu số. Với tài nguyên private, PERSON phải là tác giả hoặc có đủ các license bắt buộc. Quy tắc này được áp dụng nhất quán ở API thẩm định và API đọc trực tuyến.
 
 **Rủi ro:**
 

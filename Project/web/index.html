@@ -34,8 +34,10 @@
       <button class="tab-btn active" onclick="switchTab('tab-resources', this)">📖 1. Danh mục Tài nguyên</button>
       <button class="tab-btn" onclick="switchTab('tab-borrow', this)">🔄 2. Mượn & Trả sách</button>
       <button class="tab-btn" onclick="switchTab('tab-fines', this)">💰 3. Tiền phạt & Thanh toán</button>
-      <button class="tab-btn" onclick="switchTab('tab-digital', this)">🌐 4. Tài liệu số & Nhật ký</button>
-      <button class="tab-btn" onclick="switchTab('tab-authors', this)">✍️ 5. Tác giả &amp; Tác phẩm</button>
+      <button class="tab-btn" onclick="switchTab('tab-eligibility', this)">🔍 4. Thẩm định Quyền trên Tài nguyên</button>
+      <button class="tab-btn" onclick="switchTab('tab-licenses', this)">🔐 5. Quản lý Cấp &amp; Thu hồi License</button>
+      <button class="tab-btn" onclick="switchTab('tab-digital', this)">🌐 6. Tài liệu số &amp; Nhật ký</button>
+      <button class="tab-btn" onclick="switchTab('tab-authors', this)">✍️ 7. Tác giả &amp; Tác phẩm</button>
     </nav>
 
     <!-- ==================================================================== -->
@@ -197,7 +199,10 @@
     <!-- ==================================================================== -->
     <!-- TAB 4: THẨM ĐỊNH QUYỀN, TÀI LIỆU SỐ & NHẬT KÝ -->
     <!-- ==================================================================== -->
-    <section id="tab-digital" class="tab-content">
+    <!-- ==================================================================== -->
+    <!-- TAB 4: THẨM ĐỊNH QUYỀN TRÊN TÀI NGUYÊN -->
+    <!-- ==================================================================== -->
+    <section id="tab-eligibility" class="tab-content">
       <!-- Thẩm định quyền chỉ đọc trên RESOURCE -->
       <div class="card">
         <div class="card-title">
@@ -231,31 +236,12 @@
 
         <div id="accessResultBox" style="margin-top: 20px; display: none;"></div>
       </div>
+    </section>
 
-      <!-- Bảng Access Log -->
-      <div class="card">
-        <div class="card-title">
-          <span>Nhật ký Truy cập Tài nguyên số (ACCESS_LOG)</span>
-          <button class="btn btn-secondary btn-sm" onclick="loadAccessLogs()">🔄 Làm mới nhật ký</button>
-        </div>
-
-        <div class="table-responsive">
-          <table id="accessLogsTable">
-            <thead>
-              <tr>
-                <th>Log ID</th>
-                <th>Người truy cập</th>
-                <th>Tài liệu số</th>
-                <th>IP giả lập</th>
-              </tr>
-            </thead>
-            <tbody id="accessLogsBody">
-              <tr><td colspan="4" class="empty-state">Đang tải nhật ký truy cập...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
+    <!-- ==================================================================== -->
+    <!-- TAB 5: QUẢN LÝ CẤP VÀ THU HỒI LICENSE -->
+    <!-- ==================================================================== -->
+    <section id="tab-licenses" class="tab-content">
       <!-- Quản lý Cấp & Thu hồi License (Thủ thư - MANUAL) -->
       <div class="card">
         <div class="card-title">
@@ -305,7 +291,36 @@
     </section>
 
     <!-- ==================================================================== -->
-    <!-- TAB 5: TÁC GIẢ & TÁC PHẨM (AUTHORS & RESOURCES) -->
+    <!-- TAB 6: TÀI LIỆU SỐ VÀ NHẬT KÝ -->
+    <!-- ==================================================================== -->
+    <section id="tab-digital" class="tab-content">
+      <!-- Bảng Access Log -->
+      <div class="card">
+        <div class="card-title">
+          <span>Nhật ký Truy cập Tài nguyên số (ACCESS_LOG)</span>
+          <button class="btn btn-secondary btn-sm" onclick="loadAccessLogs()">🔄 Làm mới nhật ký</button>
+        </div>
+
+        <div class="table-responsive">
+          <table id="accessLogsTable">
+            <thead>
+              <tr>
+                <th>Log ID</th>
+                <th>Người truy cập</th>
+                <th>Tài liệu số</th>
+                <th>IP giả lập</th>
+              </tr>
+            </thead>
+            <tbody id="accessLogsBody">
+              <tr><td colspan="4" class="empty-state">Đang tải nhật ký truy cập...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================== -->
+    <!-- TAB 7: TÁC GIẢ & TÁC PHẨM (AUTHORS & RESOURCES) -->
     <!-- ==================================================================== -->
     <section id="tab-authors" class="tab-content">
       <!-- Tra cứu resource theo author_id -->
