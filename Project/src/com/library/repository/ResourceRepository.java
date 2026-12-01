@@ -191,50 +191,71 @@ public class ResourceRepository {
                      "    GROUP BY resource_id " +
                      ") bc_agg ON bc_agg.resource_id = r.resource_id " +
                      "ORDER BY r.resource_id ASC";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+        String licenseIdsSql = "SELECT resource_id, license_id " +
+                               "FROM RESOURCE_LICENSE " +
+                               "ORDER BY resource_id ASC, license_id ASC";
+        Map<Integer, List<Integer>> requiredLicenseIdsByResource = new LinkedHashMap<>();
 
-            while (rs.next()) {
-                Map<String, Object> map = new LinkedHashMap<>();
-                boolean isPhysicalBook = rs.getBoolean("is_physical_book");
-                boolean isDigitalJournal = rs.getBoolean("is_digital_journal");
-                String type;
-                if (isPhysicalBook && isDigitalJournal) {
-                    type = "BOTH";
-                } else if (isPhysicalBook) {
-                    type = "PHYSICAL_BOOK";
-                } else if (isDigitalJournal) {
-                    type = "DIGITAL_JOURNAL";
-                } else {
-                    type = "UNKNOWN";
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            try (PreparedStatement licensePs = conn.prepareStatement(licenseIdsSql);
+                 ResultSet licenseRs = licensePs.executeQuery()) {
+                while (licenseRs.next()) {
+                    int resourceId = licenseRs.getInt("resource_id");
+                    requiredLicenseIdsByResource
+                            .computeIfAbsent(resourceId, key -> new ArrayList<>())
+                            .add(licenseRs.getInt("license_id"));
                 }
+            }
 
-                map.put("resourceId", rs.getInt("resource_id"));
-                map.put("title", rs.getString("title"));
-                map.put("topic", rs.getString("topic"));
-                map.put("isPhysicalBook", isPhysicalBook);
-                map.put("isDigitalJournal", isDigitalJournal);
-                map.put("resourceType", type);
-                map.put("isPublic", rs.getBoolean("is_public"));
-                int authorId = rs.getInt("author_id");
-                map.put("authorId", rs.wasNull() ? null : authorId);
-                map.put("authorName", rs.getString("author_name"));
-                int authorPersonId = rs.getInt("author_person_id");
-                map.put("authorPersonId", rs.wasNull() ? null : authorPersonId);
-                map.put("requiredLicenseCount", rs.getInt("required_license_count"));
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
 
-                if (isPhysicalBook) {
-                    map.put("shelfLocation", rs.getString("shelf_location"));
-                    map.put("totalCopies", rs.getInt("total_copies"));
-                    map.put("availableCopies", rs.getInt("available_copies"));
+                while (rs.next()) {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    boolean isPhysicalBook = rs.getBoolean("is_physical_book");
+                    boolean isDigitalJournal = rs.getBoolean("is_digital_journal");
+                    String type;
+                    if (isPhysicalBook && isDigitalJournal) {
+                        type = "BOTH";
+                    } else if (isPhysicalBook) {
+                        type = "PHYSICAL_BOOK";
+                    } else if (isDigitalJournal) {
+                        type = "DIGITAL_JOURNAL";
+                    } else {
+                        type = "UNKNOWN";
+                    }
+
+                    int resourceId = rs.getInt("resource_id");
+                    map.put("resourceId", resourceId);
+                    map.put("title", rs.getString("title"));
+                    map.put("topic", rs.getString("topic"));
+                    map.put("isPhysicalBook", isPhysicalBook);
+                    map.put("isDigitalJournal", isDigitalJournal);
+                    map.put("resourceType", type);
+                    map.put("isPublic", rs.getBoolean("is_public"));
+                    int authorId = rs.getInt("author_id");
+                    map.put("authorId", rs.wasNull() ? null : authorId);
+                    map.put("authorName", rs.getString("author_name"));
+                    int authorPersonId = rs.getInt("author_person_id");
+                    map.put("authorPersonId", rs.wasNull() ? null : authorPersonId);
+                    map.put("requiredLicenseCount", rs.getInt("required_license_count"));
+                    List<Integer> requiredLicenseIds = requiredLicenseIdsByResource.get(resourceId);
+                    map.put("requiredLicenseIds", requiredLicenseIds == null
+                            ? new ArrayList<>()
+                            : requiredLicenseIds);
+
+                    if (isPhysicalBook) {
+                        map.put("shelfLocation", rs.getString("shelf_location"));
+                        map.put("totalCopies", rs.getInt("total_copies"));
+                        map.put("availableCopies", rs.getInt("available_copies"));
+                    }
+                    if (isDigitalJournal) {
+                        map.put("url", rs.getString("journal_url"));
+                        map.put("fileSize", rs.getInt("file_size"));
+                        map.put("format", rs.getString("journal_format"));
+                    }
+                    list.add(map);
                 }
-                if (isDigitalJournal) {
-                    map.put("url", rs.getString("journal_url"));
-                    map.put("fileSize", rs.getInt("file_size"));
-                    map.put("format", rs.getString("journal_format"));
-                }
-                list.add(map);
             }
         } catch (SQLException e) {
             throw new DatabaseException("Lỗi khi truy xuất danh mục tài nguyên: " + e.getMessage(), e);

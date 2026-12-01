@@ -1,3 +1,8 @@
+## Thành viên nhóm
+
+- **Đinh Thế Phong** — N24DECE087 — n24dece087@student.ptithcm.edu.vn
+- **Nguyễn Hoàng Phúc** — N24DECE088 — n24dece088@student.ptithcm.edu.vn
+- **Nguyễn Gia Phát** — N24DECE086 — n24dece086@student.ptithcm.edu.vn
 # Digital Library Management System & Open Repository
 
 Hệ thống Quản lý Thư viện Số và Kho Lưu trữ Mở — ứng dụng web full-stack sử dụng **Java 11+ (JDK HttpServer + JDBC thuần + Gson)**, **MySQL 8.0+** và giao diện **HTML/CSS/Vanilla JavaScript** (Single Page Application).

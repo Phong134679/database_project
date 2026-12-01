@@ -158,8 +158,11 @@ function renderResources(list) {
     }
     const actionCol = actions.length > 0 ? actions.join(' ') : '-';
 
-    const licenseCol = r.requiredLicenseCount > 0
-      ? `<span class="badge badge-warning">${r.requiredLicenseCount} gói License</span>`
+    const requiredLicenseIds = Array.isArray(r.requiredLicenseIds)
+      ? r.requiredLicenseIds.map(Number).filter(Number.isInteger)
+      : [];
+    const licenseCol = requiredLicenseIds.length > 0
+      ? requiredLicenseIds.map(id => `<span class="badge badge-warning">ID ${id}</span>`).join(' ')
       : '<span class="badge badge-secondary">Không</span>';
 
     return `
